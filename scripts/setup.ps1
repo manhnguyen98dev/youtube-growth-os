@@ -6,7 +6,7 @@ Set-Location $root
 if (-not (Test-Path .env)) { Copy-Item .env.example .env; Write-Host "Created .env from .env.example" }
 if (-not (Test-Path desktop\.env.local)) { Copy-Item desktop\.env.example desktop\.env.local; Write-Host "Created desktop\.env.local" }
 
-py -3.12 -m venv .venv
+py -3 -m venv .venv
 & .\.venv\Scripts\python.exe -m pip install --upgrade pip
 & .\.venv\Scripts\pip.exe install -r backend\requirements-dev.txt
 
