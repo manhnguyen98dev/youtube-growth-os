@@ -1,0 +1,76 @@
+from __future__ import annotations
+
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.api.routes import router
+from app.config import get_settings
+from app.db import get_engine, get_session
+from app.errors import AppError
+from app.logging_setup import configure_logging
+from app.services.system import recover_after_restart
+
+log = logging.getLogger("growth_os")
+VERSION = "0.1.0-m1"
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    settings = get_settings()
+    configure_logging(settings)
+    get_engine()
+    s = next(get_session())
+    try:
+        n = recover_after_restart(s)
+        if n:
+            log.warning("Marked %d running job(s) as interrupted after restart", n)
+    except Exception:  # DB not migrated yet
+        log.exception("Startup recovery skipped — run `alembic upgrade head`")
+    finally:
+        s.close()
+    log.info("YouTube Growth OS API %s started on %s:%s (env=%s)", VERSION, settings.api_host, settings.api_port, settings.app_env)
+    yield
+    get_engine().dispose()
+    log.info("Shutdown complete")
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    app = FastAPI(title="YouTube Growth OS AI — local API", version=VERSION, lifespan=lifespan)
+    app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=False,
+                       allow_methods=["*"], allow_headers=["*"])
+
+    @app.exception_handler(AppError)
+    async def _app_error(_: Request, exc: AppError):
+        return JSONResponse(status_code=exc.status_code,
+                            content={"error": {"code": exc.code, "message": exc.message, "details": exc.details}})
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _http_error(_: Request, exc: StarletteHTTPException):
+        detail = exc.detail if isinstance(exc.detail, dict) else {"code": "http_error", "message": str(exc.detail)}
+        return JSONResponse(status_code=exc.status_code, content={"error": detail})
+
+    @app.exception_handler(RequestValidationError)
+    async def _validation(_: Request, exc: RequestValidationError):
+        return JSONResponse(status_code=422, content={"error": {
+            "code": "validation_error", "message": "Invalid request", "details": {"errors": exc.errors()}}},
+            )
+
+    @app.get("/health")
+    def health():
+        from sqlalchemy import text
+        with get_engine().connect() as c:
+            c.execute(text("SELECT 1"))
+        return {"status": "ok", "version": VERSION}
+
+    app.include_router(router)
+    return app
+
+
+app = create_app()

@@ -1,0 +1,56 @@
+<script setup lang="ts">
+import { onMounted } from "vue";
+import { store } from "./store";
+
+const soon = [
+  ["market", "Market Explorer", "M2"], ["competitors", "Competitor Lab", "M2"], ["keywords", "Keyword Lab", "M3"],
+  ["launch", "Channel Launch", "M4"], ["planner", "Content Planner", "M5"], ["production", "Production Studio", "M5"],
+  ["audience", "Audience Insights", "M7"], ["analytics", "Analytics & Learning", "M7"],
+];
+onMounted(() => { store.refresh(); setInterval(() => store.refresh(), 15000); });
+</script>
+
+<template>
+  <div class="shell">
+    <aside class="side">
+      <div class="brand"><span class="logo">▶</span> Growth OS</div>
+      <nav>
+        <router-link to="/" class="nav">Portfolio</router-link>
+        <router-link to="/approvals" class="nav">Hàng chờ duyệt
+          <span v-if="store.pendingApprovals" class="badge">{{ store.pendingApprovals }}</span></router-link>
+        <router-link to="/automation" class="nav">Automation Center</router-link>
+        <div class="group">Kênh</div>
+        <router-link v-for="w in store.workspaces" :key="w.id" :to="`/workspaces/${w.id}`" class="nav ws">
+          <span class="dot" :class="{ on: !!w.authorization }"></span>{{ w.name }}
+        </router-link>
+        <div class="group">Sắp có</div>
+        <router-link v-for="[slug, name, m] in soon" :key="slug" :to="`/soon/${slug}`" class="nav dim">
+          {{ name }} <span class="ms">{{ m }}</span></router-link>
+      </nav>
+      <div v-if="store.paused" class="paused">⏸ Đang tạm dừng toàn hệ thống</div>
+    </aside>
+    <main class="main">
+      <div v-if="store.error" class="error">{{ store.error }}</div>
+      <router-view @changed="store.refresh()" />
+    </main>
+  </div>
+</template>
+
+<style scoped>
+.shell { display: grid; grid-template-columns: 232px 1fr; min-height: 100vh; }
+.side { background: var(--side); color: var(--side-text); padding: 18px 12px; display: flex; flex-direction: column; gap: 6px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+.brand { color: #fff; font-weight: 700; font-size: 16px; padding: 4px 10px 16px; display: flex; gap: 8px; align-items: center; }
+.logo { background: var(--accent); color: #fff; border-radius: 6px; width: 24px; height: 18px; display: grid; place-items: center; font-size: 10px; }
+nav { display: flex; flex-direction: column; gap: 2px; }
+.nav { text-decoration: none; padding: 7px 10px; border-radius: 7px; display: flex; align-items: center; gap: 8px; }
+.nav:hover { background: #ffffff12; }
+.nav.router-link-exact-active { background: #ffffff1c; color: var(--side-active); font-weight: 600; }
+.nav.dim { opacity: .55; font-size: 13px; }
+.ms { margin-left: auto; font-size: 10.5px; border: 1px solid #ffffff30; border-radius: 4px; padding: 0 4px; }
+.group { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #7d7b75; padding: 14px 10px 4px; }
+.badge { margin-left: auto; background: var(--accent); color: #fff; border-radius: 99px; font-size: 11px; padding: 0 7px; font-weight: 700; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: #55534e; flex: none; }
+.dot.on { background: #5cc98d; }
+.paused { margin-top: auto; background: #f0b44c22; color: #f0b44c; padding: 8px 10px; border-radius: 7px; font-size: 12.5px; }
+.main { padding: 28px 32px; max-width: 1280px; width: 100%; }
+</style>

@@ -1,0 +1,14 @@
+.env
+.env.local
+**/.env.local
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+backend/data/
+backend/logs/
+desktop/node_modules/
+desktop/dist/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/schemas
+backend/backups/

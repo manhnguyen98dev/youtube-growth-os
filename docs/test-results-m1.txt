@@ -1,0 +1,59 @@
+# Milestone 1 test run — 2026-11-30T16:12:27Z
+## SQLite
+plugins: anyio-4.16.0
+collecting ... collected 40 items
+
+tests/test_approval_gate.py::test_writes_require_local_token PASSED      [  2%]
+tests/test_approval_gate.py::test_no_upload_or_publish_before_approval PASSED [  5%]
+tests/test_approval_gate.py::test_publish_blocked_in_every_pre_approval_stage[draft] PASSED [  7%]
+tests/test_approval_gate.py::test_publish_blocked_in_every_pre_approval_stage[production_in_progress] PASSED [ 10%]
+tests/test_approval_gate.py::test_publish_blocked_in_every_pre_approval_stage[qa_passed] PASSED [ 12%]
+tests/test_approval_gate.py::test_approve_requires_exact_hash_version_and_channel PASSED [ 15%]
+tests/test_approval_gate.py::test_system_actors_cannot_approve[system] PASSED [ 17%]
+tests/test_approval_gate.py::test_system_actors_cannot_approve[scheduler] PASSED [ 20%]
+tests/test_approval_gate.py::test_system_actors_cannot_approve[telegram] PASSED [ 22%]
+tests/test_approval_gate.py::test_system_actors_cannot_approve[ai] PASSED [ 25%]
+tests/test_approval_gate.py::test_change_after_approval_expires_it PASSED [ 27%]
+tests/test_approval_gate.py::test_any_material_change_while_awaiting_expires[title-New] PASSED [ 30%]
+tests/test_approval_gate.py::test_any_material_change_while_awaiting_expires[description-new] PASSED [ 32%]
+tests/test_approval_gate.py::test_any_material_change_while_awaiting_expires[thumbnail_asset_ref-demo://t2.png] PASSED [ 35%]
+tests/test_approval_gate.py::test_any_material_change_while_awaiting_expires[visibility-unlisted] PASSED [ 37%]
+tests/test_approval_gate.py::test_any_material_change_while_awaiting_expires[video_asset_ref-demo://v2.mp4] PASSED [ 40%]
+tests/test_approval_gate.py::test_happy_path_private_upload_schedule_verify PASSED [ 42%]
+tests/test_approval_gate.py::test_readback_on_wrong_channel_fails_upload PASSED [ 45%]
+tests/test_approval_gate.py::test_rebinding_workspace_channel_after_approval_blocks_upload PASSED [ 47%]
+tests/test_approval_gate.py::test_reject_and_request_changes PASSED      [ 50%]
+tests/test_approval_gate.py::test_global_pause_blocks_upload PASSED      [ 52%]
+tests/test_approval_gate.py::test_restart_recovery_never_approves PASSED [ 55%]
+tests/test_approval_gate.py::test_audit_trail_records_actor_and_hash PASSED [ 57%]
+tests/test_approval_gate.py::test_transition_table_never_skips_the_gate PASSED [ 60%]
+tests/test_approval_gate.py::test_package_scoped_upload_respects_gate_and_scope PASSED [ 62%]
+tests/test_isolation.py::test_two_workspaces_map_to_distinct_channels PASSED [ 65%]
+tests/test_isolation.py::test_channel_cannot_be_mapped_to_two_workspaces PASSED [ 67%]
+tests/test_isolation.py::test_channel_must_belong_to_the_authorized_account PASSED [ 70%]
+tests/test_isolation.py::test_explicit_channel_choice_for_multi_channel_account PASSED [ 72%]
+tests/test_isolation.py::test_workspace_a_cannot_read_alter_approve_or_publish_b PASSED [ 75%]
+tests/test_isolation.py::test_version_target_is_workspace_channel PASSED [ 77%]
+tests/test_isolation.py::test_secrets_rejected_in_workspace_settings PASSED [ 80%]
+tests/test_migrations.py::test_upgrade_from_empty_creates_all_tables PASSED [ 82%]
+tests/test_migrations.py::test_models_and_migrations_agree PASSED        [ 85%]
+tests/test_migrations.py::test_every_channel_table_has_workspace_scope PASSED [ 87%]
+tests/test_migrations.py::test_downgrade_to_base_and_back PASSED         [ 90%]
+tests/test_units.py::test_hash_is_deterministic_and_timezone_normalised PASSED [ 92%]
+tests/test_units.py::test_hash_changes_on_every_material_field PASSED    [ 95%]
+tests/test_units.py::test_redaction PASSED                               [ 97%]
+tests/test_units.py::test_scheduled_time_with_offset_roundtrips_as_utc PASSED [100%]
+
+============================== 40 passed in 5.74s ==============================
+
+## PostgreSQL 16 (TEST_DATABASE_URL)
+........................................                                 [100%]
+40 passed in 9.16s
+
+## Alembic check (models vs migrations)
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+No new upgrade operations detected.
+
+## Desktop
+✓ built in 642ms
+cargo build (Linux, dev profile): Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 15s
