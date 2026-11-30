@@ -27,6 +27,9 @@ def db_url(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", url)
     monkeypatch.setenv("LOCAL_API_TOKEN", TOKEN)
     monkeypatch.setenv("LOG_DIR", str(tmp_path / "logs"))
+    # Never touch the real YouTube API or start background jobs from the automated suite.
+    monkeypatch.setenv("YOUTUBE_DATA_PROVIDER", "mock")
+    monkeypatch.setenv("SCHEDULER_ENABLED", "false")
     get_settings.cache_clear()
     upgrade(url)            # schema comes from Alembic, never create_all
     dbmod.init_engine(url)
@@ -50,7 +53,16 @@ def gw():
 
 
 @pytest.fixture()
-def client(db_url, gw):
+def yt():
+    from app.integrations.youtube_data import MockYouTubeData, set_youtube_data
+    src = MockYouTubeData()
+    set_youtube_data(src)
+    yield src
+    set_youtube_data(None)
+
+
+@pytest.fixture()
+def client(db_url, gw, yt):
     from app.main import create_app
     with TestClient(create_app()) as c:
         c.headers.update({"X-Local-Token": TOKEN, "X-Actor": "manh"})

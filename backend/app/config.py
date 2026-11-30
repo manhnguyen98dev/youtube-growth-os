@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     # YouTube: "mock" works with no credentials. "google" needs OAuth client (not yet verified).
     youtube_provider: str = "mock"
     youtube_api_key: SecretStr | None = None
+    # Public-data research (Milestone 2): auto = real API when YOUTUBE_API_KEY is set, else mock.
+    youtube_data_provider: str = Field(default="auto", pattern=r"^(auto|real|mock)$")
+    # Google Cloud project quota (units/day, resets midnight Pacific). Default project = 10,000.
+    youtube_daily_quota_units: int = 10_000
+    youtube_quota_reserve_units: int = 1_000  # kept free for retries / diagnostics
     google_oauth_client_id: str | None = None
     google_oauth_client_secret: SecretStr | None = None
 
@@ -56,7 +61,9 @@ class Settings(BaseSettings):
     report_timezone: str = "Asia/Ho_Chi_Minh"
     report_time: str = "07:00"
     monthly_ai_budget_vnd: int = 500_000
-    daily_youtube_search_budget: int = 80
+    daily_youtube_search_budget: int = 80  # search.list calls/day across all workspaces
+    scheduler_enabled: bool = True         # background competitor refresh (APScheduler)
+    scheduler_max_concurrent_jobs: int = 2  # global concurrency ceiling
 
     def secret_values(self) -> list[str]:
         vals = []

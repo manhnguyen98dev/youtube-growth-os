@@ -22,7 +22,7 @@ from app.models import (
     Workspace,
     WorkspaceSetting,
 )
-from app.services import channels, packages, publisher, system
+from app.services import channels, packages, publisher, scheduler, system
 from app.services.scope import active_authorization, get_scoped, get_workspace
 
 DB = Annotated[Session, Depends(get_session)]
@@ -54,6 +54,7 @@ def create_workspace(body: sc.WorkspaceCreate, db: DB):
     ws = Workspace(**body.model_dump())
     db.add(ws)
     db.commit()
+    scheduler.sync_jobs(db)
     return _ws_out(db, ws)
 
 
@@ -68,6 +69,7 @@ def patch_ws(workspace_id: int, body: sc.WorkspacePatch, db: DB):
     for k, v in body.model_dump(exclude_unset=True).items():
         setattr(ws, k, v)
     db.commit()
+    scheduler.sync_jobs(db)
     return _ws_out(db, ws)
 
 
@@ -89,6 +91,7 @@ def put_ws_settings(workspace_id: int, body: dict, db: DB) -> dict:
         else:
             db.add(WorkspaceSetting(workspace_id=workspace_id, key=key, value=value))
     db.commit()
+    scheduler.sync_jobs(db)
     return get_ws_settings(workspace_id, db)
 
 

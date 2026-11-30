@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.api.research_routes import router as research_router
 from app.api.routes import router
 from app.config import get_settings
 from app.db import get_engine, get_session
@@ -17,7 +18,7 @@ from app.logging_setup import configure_logging
 from app.services.system import recover_after_restart
 
 log = logging.getLogger("growth_os")
-VERSION = "0.1.0-m1"
+VERSION = "0.2.0-m2"
 
 
 @asynccontextmanager
@@ -34,8 +35,17 @@ async def lifespan(app: FastAPI):
         log.exception("Startup recovery skipped — run `alembic upgrade head`")
     finally:
         s.close()
+    from app.services import scheduler
+    s = next(get_session())
+    try:
+        scheduler.start(s)
+    except Exception:
+        log.exception("Scheduler failed to start")
+    finally:
+        s.close()
     log.info("YouTube Growth OS API %s started on %s:%s (env=%s)", VERSION, settings.api_host, settings.api_port, settings.app_env)
     yield
+    scheduler.shutdown()
     get_engine().dispose()
     log.info("Shutdown complete")
 
@@ -70,6 +80,7 @@ def create_app() -> FastAPI:
         return {"status": "ok", "version": VERSION}
 
     app.include_router(router)
+    app.include_router(research_router)
     return app
 
 

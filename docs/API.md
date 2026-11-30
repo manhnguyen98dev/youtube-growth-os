@@ -31,3 +31,23 @@ Errors: `{"error": {"code": "...", "message": "...", "details": {...}}}`. Lists 
 | GET | `/api/system/status` | Pause flag, DB type, provider configuration |
 | POST | `/api/system/pause` · `/resume` | Global emergency pause |
 | GET | `/api/jobs` | Job history |
+
+
+## Milestone 2 — research
+| Method | Path | Notes |
+|---|---|---|
+| GET | /api/research/status | data source (real/mock), quota summary, scheduler |
+| GET | /api/usage/youtube-quota | persisted quota ledger summary (Pacific day) |
+| POST | /api/workspaces/{id}/competitors/discover | body: queries?, max_queries, channels_per_run, videos_per_channel, published_within_days, order |
+| POST | /api/workspaces/{id}/competitors/refresh | new snapshots + new uploads |
+| GET/POST | /api/workspaces/{id}/competitors | list / add manually (UC id, @handle, URL) |
+| GET/PATCH | /api/workspaces/{id}/competitors/{cid} | detail with growth + videos / classification, status, watchlist |
+| GET/POST | /api/workspaces/{id}/watchlists | |
+| GET | /api/workspaces/{id}/videos | corpus with outlier metrics; format, outliers_only, sort |
+| GET | /api/workspaces/{id}/discovery/runs[/{run_id}] | run history incl. every query |
+| POST | /api/workspaces/{id}/market/analyze | builds a market brief (+ comment questions) |
+| GET | /api/workspaces/{id}/market/briefs[/latest or /{bid}] | |
+| GET | /api/workspaces/{id}/audience-insights | kind=observed or computed |
+| GET | /api/scheduler · POST /api/scheduler/sync | |
+
+Workspace settings used: `seed_topics` (list of strings), `competitor_refresh_hours` (int).

@@ -6,6 +6,8 @@ import WorkspaceView from "./views/Workspace.vue";
 import Approvals from "./views/Approvals.vue";
 import Automation from "./views/Automation.vue";
 import Placeholder from "./views/Placeholder.vue";
+import Market from "./views/Market.vue";
+import Competitors from "./views/Competitors.vue";
 import "./style.css";
 
 const router = createRouter({
@@ -15,6 +17,8 @@ const router = createRouter({
     { path: "/workspaces/:id", component: WorkspaceView, props: (r) => ({ id: Number(r.params.id) }) },
     { path: "/approvals", component: Approvals },
     { path: "/automation", component: Automation },
+    { path: "/market", component: Market },
+    { path: "/competitors", component: Competitors },
     { path: "/soon/:name", component: Placeholder, props: true },
   ],
 });

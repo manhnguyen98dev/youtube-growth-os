@@ -335,3 +335,7 @@ class AppSetting(Base):
     value: Mapped[Any] = mapped_column(JSON)
     is_secret_ref: Mapped[bool] = mapped_column(Boolean, default=False)
     updated_at: Mapped[datetime] = mapped_column(TS, default=utcnow, onupdate=utcnow)
+
+
+# Milestone 2 tables (registered on the same metadata)
+from app import models_research as _m2  # noqa: E402,F401
