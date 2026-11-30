@@ -393,3 +393,22 @@ def is_audience_question(text: str, lang: str | None = None) -> bool:
     l2 = (lang or "").split("-")[0].lower()
     rxs = [QUESTION_RX[l2]] if l2 in QUESTION_RX else list(QUESTION_RX.values())
     return any(rx.search(t) for rx in rxs)
+
+
+# Words/phrases that are too generic to be a searchable topic keyword on their own (Keyword Lab only).
+GENERIC_EN = set("""over about after before into out side hour hours minute minutes year years time times day days week
+best great greatest top first last ever never people world thing things life big little real true story stories teach
+while go going full new old most every something everything nothing someone why what how just like""".split())
+GENERIC_VI = {"mãi mãi", "thành công", "thực sự", "bất ngờ", "xảy ra", "hàng tỷ", "tỷ lần", "không thể", "có thể",
+              "như thế", "điều gì", "tại sao", "kinh ngạc", "đáng sợ", "sự thật", "lần đầu", "đầu tiên", "cuối cùng",
+              "thế giới", "con người", "bây giờ", "mọi người", "thực tế", "hoàn toàn", "khám phá", "giải mã"}
+
+
+def is_keyword_worthy(term: str, lang: str | None) -> bool:
+    l2 = (lang or "").split("-")[0].lower()
+    words = term.split()
+    if l2 == "vi":
+        return len(words) == 2 and term not in GENERIC_VI
+    if len(words) == 1:
+        return len(term) >= 4 and term not in GENERIC_EN and term not in STOPWORDS
+    return not all(w in GENERIC_EN or w in STOPWORDS for w in words)

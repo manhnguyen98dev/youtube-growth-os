@@ -7,7 +7,7 @@ from app.db import Base
 
 EXPECTED = {"workspaces", "workspace_settings", "youtube_accounts", "channel_authorizations", "video_packages",
             "video_versions", "approval_requests", "approval_events", "publishing_jobs", "jobs", "app_settings",
-            "alembic_version", "yt_channels", "channel_snapshots", "yt_videos", "video_snapshots", "discovery_runs",
+            "alembic_version", "keyword_candidates", "keyword_sources", "keyword_search_audits", "keyword_search_results", "vidiq_keyword_metrics", "yt_channels", "channel_snapshots", "yt_videos", "video_snapshots", "discovery_runs",
             "discovery_queries", "competitor_watchlists", "competitors", "market_briefs", "audience_insights",
             "youtube_quota_ledger"}
 
@@ -26,7 +26,8 @@ def test_every_channel_table_has_workspace_scope(db_url):
     insp = inspect(dbmod.get_engine())
     for t in ["workspace_settings", "channel_authorizations", "video_packages", "video_versions",
               "approval_requests", "approval_events", "publishing_jobs", "jobs", "discovery_runs",
-              "discovery_queries", "competitor_watchlists", "competitors", "market_briefs", "audience_insights"]:
+              "discovery_queries", "competitor_watchlists", "competitors", "market_briefs", "audience_insights", "keyword_candidates", "keyword_sources",
+              "keyword_search_audits", "keyword_search_results", "vidiq_keyword_metrics"]:
         assert "workspace_id" in {c["name"] for c in insp.get_columns(t)}, t
 
 

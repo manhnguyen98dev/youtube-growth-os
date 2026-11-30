@@ -233,6 +233,8 @@ class MockYouTubeData:
                 v = self._videos[vid]
                 items.append({"id": {"kind": "youtube#video", "videoId": vid},
                               "snippet": {"channelId": cid, "title": v["snippet"]["title"],
+                                          "description": v["snippet"]["description"][:160],
+                                          "channelTitle": self._channels[cid]["snippet"]["title"],
                                           "publishedAt": v["snippet"]["publishedAt"]}})
         return items[:max_results]
 

@@ -51,3 +51,18 @@ Errors: `{"error": {"code": "...", "message": "...", "details": {...}}}`. Lists 
 | GET | /api/scheduler · POST /api/scheduler/sync | |
 
 Workspace settings used: `seed_topics` (list of strings), `competitor_refresh_hours` (int).
+
+## Milestone 3 — Keyword Lab
+| Method | Path | Notes |
+|---|---|---|
+| GET | /api/workspaces/{id}/keywords | candidates + latest relevance audit + vidIQ + ranking; status, kind, passed_only |
+| POST | /api/workspaces/{id}/keywords/generate | from latest market brief (terms, breakout hashtags, tags, seeds, audience questions) |
+| POST | /api/workspaces/{id}/keywords | manual add (`#tag` = hashtag) |
+| PATCH | /api/workspaces/{id}/keywords/{kid} | status archived/candidate |
+| POST | /api/workspaces/{id}/keywords/validate | candidate_ids? limit, threshold?, include_audited — ~101 quota units each |
+| GET | /api/workspaces/{id}/keywords/{kid}/search-audits | full 10-result audits, newest first |
+| POST | /api/workspaces/{id}/keywords/{kid}/vidiq-rescore | only after a YouTube pass |
+| POST | /api/workspaces/{id}/vidiq/import | body {csv, geography?} — user's own vidIQ export |
+| GET | /api/integrations/vidiq/status | |
+
+Workspace setting: `keyword_relevance_threshold` (default 5).

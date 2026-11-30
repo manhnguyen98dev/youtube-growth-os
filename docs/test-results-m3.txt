@@ -1,0 +1,33 @@
+tests/test_approval_gate.py::test_publish_blocked_in_every_pre_approval_stage[qa_passed] PASSED [ 31%]
+tests/test_keywords.py::test_generate_candidates_from_evidence PASSED    [ 57%]
+tests/test_keywords.py::test_generate_needs_brief PASSED                 [ 58%]
+tests/test_keywords.py::test_manual_keyword_normalization_dedupes PASSED [ 59%]
+tests/test_keywords.py::test_relevance_score_formula_and_threshold[6-6.0-True] PASSED [ 60%]
+tests/test_keywords.py::test_relevance_score_formula_and_threshold[5-5.0-False] PASSED [ 61%]
+tests/test_keywords.py::test_relevance_score_formula_and_threshold[10-10.0-True] PASSED [ 62%]
+tests/test_keywords.py::test_relevance_score_formula_and_threshold[0-0.0-False] PASSED [ 62%]
+tests/test_keywords.py::test_related_results_do_not_count_as_same_topic PASSED [ 63%]
+tests/test_keywords.py::test_fewer_than_ten_results_is_provisional_not_extrapolated PASSED [ 64%]
+tests/test_keywords.py::test_threshold_is_configurable PASSED            [ 65%]
+tests/test_keywords.py::test_history_is_kept_on_revalidation PASSED      [ 66%]
+tests/test_keywords.py::test_vidiq_only_after_pass_and_missing_metrics_stay_missing PASSED [ 67%]
+tests/test_keywords.py::test_vidiq_not_found_is_unavailable_not_zero PASSED [ 68%]
+tests/test_keywords.py::test_vidiq_without_connection_is_unavailable PASSED [ 69%]
+tests/test_keywords.py::test_vidiq_export_import_reads_only_present_columns PASSED [ 70%]
+tests/test_keywords.py::test_keyword_isolation PASSED                    [ 71%]
+tests/test_keywords.py::test_validation_respects_search_budget PASSED    [ 72%]
+tests/test_keywords.py::test_end_to_end_with_mock_corpus PASSED          [ 73%]
+tests/test_keywords.py::test_classifier_rules PASSED                     [ 74%]
+tests/test_keywords.py::test_vidiq_export_parser_numbers PASSED          [ 75%]
+tests/test_keywords.py::test_hashtag_found_only_in_full_description PASSED [ 75%]
+tests/test_keywords.py::test_vietnamese_hashtag_matches_title_with_diacritics PASSED [ 76%]
+======================= 108 passed, 1 warning in 23.43s ========================
+
+## PostgreSQL 16 (TEST_DATABASE_URL)
+108 passed, 1 warning in 43.53s
+
+## Real YouTube run (2026-11-30, demo DB)
+- Khoa Học Dễ Hiểu (VN/vi): 43 candidates generated; 15 audited with real search.list (+videos.list for full descriptions); passes include "vũ trụ" 9/10, "bóng tối" 10/10, #vutru 9/10, #nasa 8/10; fails include "khoa học vũ trụ" 3/10, #giaithichkhoahoc 1/10
+- History in 60 Seconds (US/en): 24 candidates; 12 audited; passes include "history" 10/10, #history 10/10, "history for sleep" 8/10; fails include "ancient history" 3/10, #archaeology 4/10
+- vidIQ: not connected (no official API configured, no export imported) -> shown as unavailable, never filled in
+- Quota used today across M2+M3 demo: 5,141 units, 50 search calls

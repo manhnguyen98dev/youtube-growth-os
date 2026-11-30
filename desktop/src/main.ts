@@ -8,6 +8,7 @@ import Automation from "./views/Automation.vue";
 import Placeholder from "./views/Placeholder.vue";
 import Market from "./views/Market.vue";
 import Competitors from "./views/Competitors.vue";
+import Keywords from "./views/Keywords.vue";
 import "./style.css";
 
 const router = createRouter({
@@ -19,6 +20,7 @@ const router = createRouter({
     { path: "/automation", component: Automation },
     { path: "/market", component: Market },
     { path: "/competitors", component: Competitors },
+    { path: "/keywords", component: Keywords },
     { path: "/soon/:name", component: Placeholder, props: true },
   ],
 });

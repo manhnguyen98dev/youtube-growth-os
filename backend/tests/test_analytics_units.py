@@ -143,3 +143,10 @@ def test_vietnamese_terms_use_syllable_ngrams():
 def test_rank_terms_min_videos():
     items = [("a", "c1", ["x"], 9.0), ("b", "c2", ["x"], 9.0)]
     assert an.rank_terms(items, min_videos=3) == []
+
+
+def test_keyword_worthiness_filters_generic_terms():
+    assert not an.is_keyword_worthy("over", "en") and not an.is_keyword_worthy("hours", "en")
+    assert an.is_keyword_worthy("black hole", "en") and an.is_keyword_worthy("pyramids", "en")
+    assert an.is_keyword_worthy("hố đen", "vi") and not an.is_keyword_worthy("mãi mãi", "vi")
+    assert not an.is_keyword_worthy("vũ trụ hoàn", "vi")  # Vietnamese trigrams are often fragments

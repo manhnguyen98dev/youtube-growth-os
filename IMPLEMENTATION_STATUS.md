@@ -1,6 +1,27 @@
 # IMPLEMENTATION_STATUS
 
-_Last updated: 2026-11-30 (Milestone 2)_
+_Last updated: 2026-11-30 (Milestone 3)_
+
+## Milestone 3 — Keyword Lab (completed and tested)
+| Module | Evidence |
+|---|---|
+| Migration `0003`: keyword_candidates, keyword_sources, keyword_search_audits, keyword_search_results, vidiq_keyword_metrics | `test_migrations.py` (SQLite + PostgreSQL 16) |
+| Candidate generation from the latest market brief: repeated competitor terms, hashtags on breakout videos, public competitor tags (≥ 2 channels), seed topics, links to real audience questions; generic words filtered; normalized + deduped with original variants kept | `test_generate_candidates_from_evidence`, `test_manual_keyword_normalization_dedupes`, `test_keyword_worthiness_filters_generic_terms` |
+| 10-result relevance audit via official search.list (region + language recorded, unpersonalized) + videos.list for full descriptions; rules_v1 classifier same_topic / related_topic / not_relevant / uncertain with a reason per result | `test_classifier_rules`, `test_hashtag_found_only_in_full_description` |
+| Score = same_topic / 10 × 10; pass when score > threshold (default 5, workspace setting `keyword_relevance_threshold`); < 10 results = provisional, never extrapolated; related never counted as same | `test_relevance_score_formula_and_threshold`, `test_fewer_than_ten_results_is_provisional_not_extrapolated`, `test_related_results_do_not_count_as_same_topic`, `test_threshold_is_configurable` |
+| Full audit history kept (all 10 ids/urls/classifications per run) | `test_history_is_kept_on_revalidation` |
+| vidIQ: re-score only after a YouTube pass; mock provider + user CSV export import; missing metrics stay unavailable; direct API reported `not_connected` | `test_vidiq_*` |
+| Transparent final ranking: 5 components (relevance 40, vidIQ demand 20, vidIQ low competition 10, competitor outliers 20, audience fit 10); missing data lowers coverage instead of counting as 0 | `test_vidiq_not_found_is_unavailable_not_zero` |
+| Quota budget + workspace isolation for keywords | `test_validation_respects_search_budget`, `test_keyword_isolation` |
+| Desktop Keyword Lab: candidates, filters (> 5/10), 10-result audit view, score components, vidIQ import | Playwright demo `demo-m3.mp4` with real YouTube results |
+
+Actual output: `docs/test-results-m3.txt` — 108 passed on SQLite and on PostgreSQL 16, plus the real-API run.
+
+### M3 known limitations
+- Relevance classifier is deterministic text matching (rules_v1); no AI second opinion yet (no AI key). Borderline titles may be misjudged; every decision shows its reason.
+- Each audit costs ~101 quota units, so validation is manual/batched (default 5 per click); no automatic periodic re-validation yet.
+- vidIQ has no verified official API here: only CSV export import (or mock). No vidIQ data was used in the demo.
+
 
 ## Milestone 2 — Market + competitor intelligence (completed and tested)
 | Module | Evidence |
@@ -77,11 +98,10 @@ Actual output: `docs/test-results-m1.txt` — 40 passed on SQLite, 40 passed on 
 - Anthropic and/or Gemini API key (M2+), Telegram bot token + chat id (M8)
 - vidIQ: only if an authorized API/export exists (M3); ElevenLabs API key (M5)
 
-## Next steps — Milestone 3 (Keyword Lab)
-1. Candidate keywords/hashtags from M2 terms, hashtags and audience questions.
-2. 10-result search relevance audit (search.list, 100 units each — needs a budget plan), same_topic scoring, > 5/10 pass rule, provisional when < 10 results.
-3. vidIQ adapter (mock + real-connection status; never fabricate metrics).
-4. Keyword Lab screen.
+## Next steps — Milestone 4 (Channel Launch Studio)
+1. Channel positioning + audience promise from market brief, pillars and passed keywords.
+2. Channel description, channel keywords, playlists, first 30 evidence-linked ideas (Shorts and long-form separate).
+3. Launch checklist; AI drafting when a Gemini/Claude key is added (deterministic templates until then).
 
 ## (Done) Former M2 plan
 1. YouTube Data API client with persisted quota ledger (per-workspace + global search budget, no retry on quotaExceeded).
