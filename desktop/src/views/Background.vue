@@ -112,6 +112,8 @@ const reportHtml = () => report.value.replace(/\n/g, "<br>");
 .small { font-size: 12.5px; } .tiny { font-size: 11.5px; }
 .steps { padding-left: 18px; line-height: 2.1; }
 .steps li.done { color: var(--ok); }
+.prefs label, .row label { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; color: inherit; white-space: nowrap; }
+input[type=checkbox] { width: auto; flex: none; }
 .prefs { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; border-top: 1px dashed var(--line); padding-top: 10px; }
 .report { background: #f6f7f9; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; line-height: 1.55; max-height: 320px; overflow: auto; }
 table { width: 100%; border-collapse: collapse; margin-bottom: 8px; } td { padding: 4px 0; border-top: 1px dashed var(--line); }

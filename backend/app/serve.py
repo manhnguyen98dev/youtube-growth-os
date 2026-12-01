@@ -60,17 +60,56 @@ def _ensure_streams(data: Path) -> None:
         sys.stderr = sys.stderr or f
 
 
+def _parent_alive(pid: int) -> bool:
+    if os.name == "nt":
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        h = k32.OpenProcess(0x1000, False, pid)          # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        code = ctypes.c_ulong()
+        ok = k32.GetExitCodeProcess(h, ctypes.byref(code))
+        k32.CloseHandle(h)
+        return bool(ok) and code.value == 259            # STILL_ACTIVE
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+def watch_parent() -> None:
+    """If the desktop shell disappears (crash, force-kill), stop too instead of lingering on the port."""
+    pid = int(os.environ.get("GROWTH_OS_PARENT_PID") or 0)
+    if not pid:
+        return
+    import threading
+    import time
+
+    def loop() -> None:
+        while True:
+            time.sleep(3)
+            if not _parent_alive(pid):
+                os._exit(0)
+    threading.Thread(target=loop, name="parent-watch", daemon=True).start()
+
+
 def main() -> None:
     data = prepare_env()
     _ensure_streams(data)
     from app.config import get_settings
     get_settings.cache_clear()
     migrate()
+    watch_parent()
     import uvicorn
 
     from app.main import app
     s = get_settings()
-    uvicorn.run(app, host="127.0.0.1", port=s.api_port, log_level="warning", access_log=False)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=s.api_port, log_level="warning", access_log=False))
+    app.state.server = server            # lets POST /api/system/shutdown stop it gracefully
+    server.run()
 
 
 if __name__ == "__main__":

@@ -311,6 +311,10 @@ def prune(s: Session, ws_id: int) -> int:
 
 # ------------------------------------------------------------------------------------ clusters
 def _label(cat: str, theme: str, lang: str | None) -> str:
+    if theme == "chung":
+        if _vi(lang):
+            return {"praise": "Người xem khen video nói chung", "other": "Bình luận chung"}.get(cat, "Bình luận chung")
+        return {"praise": "Viewers praise the videos in general", "other": "General comments"}.get(cat, "General comments")
     if theme.startswith("▶ "):
         t = theme[2:]
         if _vi(lang):

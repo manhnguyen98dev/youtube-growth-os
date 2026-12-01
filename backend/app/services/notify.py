@@ -170,6 +170,13 @@ def flush_events(s: Session) -> int:
 
 
 # ------------------------------------------------------------------------------------- daily report
+def _reset_local(now: datetime, tz: ZoneInfo) -> str:
+    """YouTube quota resets at midnight Pacific; shown in the user's time zone (15:00 or 16:00 in Vietnam)."""
+    pac = now.astimezone(ZoneInfo("America/Los_Angeles"))
+    nxt = (pac + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return nxt.astimezone(tz).strftime("%H:%M")
+
+
 def build_report(s: Session, now: datetime | None = None) -> str:
     from app.models_audience import CommentCluster, LearningInsight
     from app.models_production import ProductionProject, ProductionTask
@@ -197,7 +204,8 @@ def build_report(s: Session, now: datetime | None = None) -> str:
                                                      ("scheduled", "hẹn giờ"), ("upload_failed", "lỗi tải lên")) if events.get(k)]
         if done:
             lines.append("• 24h qua: " + ", ".join(done))
-        lines.append(f"• Quota YouTube hôm nay: {q['units']}/{ws.daily_youtube_quota_units}")
+        over = " (đã hết, mở lại lúc " + _reset_local(now, tz) + ")" if q["units"] >= ws.daily_youtube_quota_units else ""
+        lines.append(f"• Quota YouTube hôm nay: {q['units']}/{ws.daily_youtube_quota_units}{over}")
         new_clusters = s.scalar(select(func.count()).select_from(CommentCluster).where(
             CommentCluster.workspace_id == ws.id, CommentCluster.status == "new", CommentCluster.created_at >= since,
             CommentCluster.category.in_(("request", "question", "confusion")))) or 0

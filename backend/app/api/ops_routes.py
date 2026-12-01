@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -67,3 +67,14 @@ def backup_now() -> dict:
 @router.get("/system/background")
 def background() -> dict:
     return scheduler.status()
+
+
+@router.post("/system/shutdown", dependencies=write)
+def shutdown(request: Request) -> dict:
+    """Graceful stop requested by the desktop shell on quit. Only the installed app (desktop sidecar) registers a
+    server handle; a dev server started with plain uvicorn ignores it."""
+    server = getattr(request.app.state, "server", None)
+    if server is None:
+        return {"stopping": False}
+    server.should_exit = True
+    return {"stopping": True}

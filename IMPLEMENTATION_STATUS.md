@@ -200,3 +200,27 @@ Actual output: `docs/test-results-m1.txt` — 40 passed on SQLite, 40 passed on 
 
 **Verified for real 2026-12-01:** device flow with the user's client (account manhnt198, channel "Mạnh Hoàng Sport" UCbYBcvw8iNDSmU7De1xYtKw) mapped to workspace 1; project "Mặt trời hoạt động thế nào?" confirmations + approval recorded on the user's explicit written confirmation in chat (quoted in the approval note); private upload succeeded (video sG7tBO-cUFw, 1 request, ~3 s), read-back channel + privacy = private matched. Thumbnail refused 403 (channel not phone-verified) → recorded as a warning. Public/scheduled release NOT tested (needs user approval + YouTube API audit).
 Known limit: Google keeps videos uploaded through an unaudited API project private; public/scheduled release needs the YouTube API audit.
+
+## Milestone 7 — Audience insights and learning (done 2026-12-01)
+| Done | Test |
+|---|---|
+| Comment collection (competitor top videos + own uploads) through commentThreads.list with replies; no author names/avatars/channels stored; excerpts ≤300 chars; raw comments deleted after 90 days | `tests/test_audience.py` |
+| Classification (request, objection, confusion, question, praise, other) and themes from shared terms that also appear in video titles or validated keywords; fallback grouping by video; clusters need ≥2 comments or ≥20 likes | same |
+| Cluster → video idea with evidence (exact quotes + comment links); pinned-comment suggestion | same |
+| Reply assistant is draft-only: templates with `[ ... ]` placeholders, approval needs a human actor and no placeholders, nothing is ever posted (the `youtube.force-ssl` scope is not requested) | same |
+| Learning: own video stats (public API), Studio CSV import (en/vi column names) for CTR/retention, per-pillar/template comparison with confidence (≥3 videos, ≥2 per group); only medium/high confidence feeds the planner and template choice | same |
+
+**Verified for real:** 289 real competitor comments read for "History in 60 Seconds" (8 quota units). Own-channel learning for "Mạnh Hoàng Sport" pending the 2026-12-01 quota reset (workspace 1 was over its daily budget).
+
+## Milestone 8 — Notifications, background operation, Windows installer (done 2026-12-01)
+| Done | Test |
+|---|---|
+| Telegram (notification only, never approval): bot token in the credential store, chat found via getUpdates after the user presses Start, test message; event messages for submitted/expired/uploaded/failed/scheduled/published/verified (cursor-based, no backlog flood, HTML-escaped titles); daily portfolio report at the chosen local time, once per day | `tests/test_ops.py` (fake Telegram server) |
+| Background jobs: notifications every 2 min, own stats daily 15:20, own comments weekly (Mon 15:40), SQLite backup 03:00 keeping 7; all skip when paused | `test_scheduler_registers_m8_jobs` |
+| Restart recovery: running comment/research runs and interrupted uploads are marked as such; an upload cut by a crash moves the package to `upload_failed` with a "check YouTube Studio first" note | `test_restart_recovery_marks_interrupted_upload` |
+| Backups: SQLite online backup API, keep newest 7, also taken before every schema migration on app start | `test_backup_keeps_seven` |
+| Desktop runtime `app/serve.py`: per-user data dir (%LOCALAPPDATA%\YouTubeGrowthOS), refuses the default token, migrates, binds 127.0.0.1, exits if the desktop shell dies, graceful `/api/system/shutdown` | `test_serve_refuses_default_token`; PyInstaller build run on Linux (health, migrate, shutdown) |
+| Tauri shell: starts the PyInstaller sidecar with a random token per launch, restarts it on crash (back-off, max 5), tray (open, pause all, start with Windows, quit), close-to-tray, single instance, autostart enabled on first run with `--hidden` | built and run under Xvfb on Linux: backend starts, killed backend restarts, force-killed shell leaves no backend behind |
+| Windows installer: `.github/workflows/windows-installer.yml` builds the sidecar, smoke-tests it, bundles ffmpeg (GPL build with libx264), builds NSIS .exe + .msi | needs a GitHub repo to run |
+
+Not verified: real Telegram delivery (api.telegram.org is blocked from the cloud dev machine), the Windows build itself (needs the GitHub Windows runner), close-to-tray on a real window manager.

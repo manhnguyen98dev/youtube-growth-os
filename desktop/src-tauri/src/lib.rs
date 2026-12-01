@@ -68,7 +68,10 @@ fn spawn_backend(app: &AppHandle) {
             return;
         }
     };
-    cmd = cmd.env("LOCAL_API_TOKEN", &state.token).env("PYTHONIOENCODING", "utf-8");
+    cmd = cmd
+        .env("LOCAL_API_TOKEN", &state.token)
+        .env("PYTHONIOENCODING", "utf-8")
+        .env("GROWTH_OS_PARENT_PID", std::process::id().to_string());
     // ffmpeg/ffprobe ship as resources next to the app
     if let Ok(res) = app.path().resource_dir() {
         let bin = res.join("bin");
@@ -121,7 +124,20 @@ async fn tokio_sleep(d: Duration) {
 
 fn stop_backend(app: &AppHandle) {
     let st = app.state::<Backend>();
-    st.quitting.store(true, Ordering::SeqCst);
+    if st.quitting.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    // ask for a graceful stop first (lets running jobs record their state), then make sure it is gone
+    let _ = ureq::post(&format!("{API_BASE}/api/system/shutdown"))
+        .set("X-Local-Token", &st.token)
+        .timeout(Duration::from_secs(3))
+        .call();
+    for _ in 0..30 {
+        if ureq::get(&format!("{API_BASE}/health")).timeout(Duration::from_millis(300)).call().is_err() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
     let child = st.child.lock().unwrap().take();
     if let Some(child) = child {
         let _ = child.kill();
