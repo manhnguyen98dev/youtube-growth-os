@@ -90,7 +90,7 @@ def upload_private(session: Session, gw: YouTubeGateway, *, workspace_id: int, p
             try:
                 gw.set_thumbnail(vid, thumb, account=account)
             except Exception as exc:  # noqa: BLE001 — custom thumbnails need a phone-verified channel
-                notes.append(f"Chưa đặt được thumbnail: {getattr(exc, 'message', exc)}. Kênh cần xác minh số điện thoại "
+                notes.append(f"Chưa đặt được thumbnail: {str(getattr(exc, 'message', exc)).rstrip('.')}. Kênh cần xác minh số điện thoại "
                              "để dùng thumbnail tuỳ chỉnh; bạn có thể tải thumbnail lên trong YouTube Studio.")
         remote = gw.get_video(vid, account=account)
         job.readback_channel_id = remote.channel_id
