@@ -1,6 +1,8 @@
 """Integration settings: shared credentials (never returned) + per-workspace voice."""
 from __future__ import annotations
 
+import re
+
 from typing import Annotated
 
 import httpx
@@ -82,7 +84,12 @@ def test_secret(name: str) -> dict:
 def voices() -> dict:
     if not elevenlabs.configured():
         raise IntegrationNotConfigured("Chưa có ElevenLabs API key. Thêm trong Cài đặt.", code="elevenlabs_not_configured")
-    return {"voices": elevenlabs.get_client().voices(), "models": elevenlabs.MODELS}
+    c = elevenlabs.get_client()
+    try:
+        models = c.models() if hasattr(c, "models") else elevenlabs.MODELS
+    except Exception:  # noqa: BLE001
+        models = elevenlabs.MODELS
+    return {"voices": c.voices(), "models": models}
 
 
 @router.get("/workspaces/{workspace_id}/voice")
@@ -94,11 +101,11 @@ def get_voice(workspace_id: int, db: DB) -> dict:
 @router.put("/workspaces/{workspace_id}/voice", dependencies=write)
 def put_voice(workspace_id: int, body: VoiceIn, db: DB, actor: Actor) -> dict:
     get_workspace(db, workspace_id)
-    if body.model_id and body.model_id not in {m["id"] for m in elevenlabs.MODELS}:
-        raise ValidationFailed("Model không hỗ trợ", code="bad_model")
+    if body.model_id and not re.fullmatch(r"[a-z0-9_]{3,64}", body.model_id):
+        raise ValidationFailed("Model không hợp lệ", code="bad_model")
     row = db.scalar(select(WorkspaceSetting).where(WorkspaceSetting.workspace_id == workspace_id, WorkspaceSetting.key == "voice"))
     value = {"provider": "elevenlabs", "voice_id": body.voice_id, "voice_name": body.voice_name,
-             "model_id": body.model_id or elevenlabs.DEFAULT_MODEL, "set_by": actor} if body.voice_id else {}
+             "model_id": body.model_id or None, "set_by": actor} if body.voice_id else {}
     if row is None:
         db.add(WorkspaceSetting(workspace_id=workspace_id, key="voice", value=value))
     else:

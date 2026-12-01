@@ -12,7 +12,9 @@ const storeKind = ref("");
 const draft = ref<Record<string, string>>({});
 const tests = ref<Record<string, { ok: boolean | null; message: string }>>({});
 const voices = ref<Voice[]>([]);
-const models = ref<{ id: string; label: string }[]>([]);
+interface Model { id: string; label: string; languages: string[] }
+const models = ref<Model[]>([]);
+const modelsFor = (lang: string) => { const l = (lang || "en").split("-")[0]; return models.value.filter((m) => !m.languages?.length || m.languages.includes(l)); };
 const wsVoice = ref<Record<number, WsVoice>>({});
 const err = ref(""); const info = ref(""); const busy = ref("");
 
@@ -22,7 +24,7 @@ async function load() {
     items.value = r.items; storeKind.value = r.store;
     for (const w of store.workspaces) wsVoice.value[w.id] = (await api.get<{ voice: WsVoice }>(`/api/workspaces/${w.id}/voice`)).voice;
     if (items.value.find((i) => i.name === "elevenlabs_api_key")?.configured) {
-      try { const v = await api.get<{ voices: Voice[]; models: { id: string; label: string }[] }>("/api/settings/elevenlabs/voices"); voices.value = v.voices; models.value = v.models; }
+      try { const v = await api.get<{ voices: Voice[]; models: Model[] }>("/api/settings/elevenlabs/voices"); voices.value = v.voices; models.value = v.models; }
       catch (e) { err.value = (e as Error).message; }
     }
   } catch (e) { err.value = (e as Error).message; }
@@ -41,7 +43,7 @@ const remove = (i: Item) => act(`d${i.name}`, async () => { await api.del(`/api/
 const test = (i: Item) => act(`t${i.name}`, async () => { tests.value[i.name] = await api.post(`/api/settings/integrations/${i.name}/test`); });
 const setVoice = (wsId: number, voiceId: string, model?: string) => act(`v${wsId}`, async () => {
   const v = voices.value.find((x) => x.voice_id === voiceId);
-  const r = await api.put<{ projects_updated: number }>(`/api/workspaces/${wsId}/voice`, voiceId ? { voice_id: voiceId, voice_name: v?.name, model_id: model ?? wsVoice.value[wsId]?.model_id } : {});
+  const r = await api.put<{ projects_updated: number }>(`/api/workspaces/${wsId}/voice`, voiceId ? { voice_id: voiceId, voice_name: v?.name, model_id: (model ?? wsVoice.value[wsId]?.model_id) || null } : {});
   info.value = voiceId ? `Đã đặt giọng ${v?.name}. ${r.projects_updated ? `${r.projects_updated} dự án đang sản xuất được tạo lại giọng.` : ""}` : "Đã bỏ giọng ElevenLabs cho kênh này.";
   await load();
 });
@@ -88,8 +90,9 @@ const SRC: Record<string, string> = { environment: "từ biến môi trường",
         <option value="">— Không dùng (giọng máy / tự thu) —</option>
         <option v-for="v in voices" :key="v.voice_id" :value="v.voice_id">{{ v.name }}{{ v.labels.accent ? ` · ${v.labels.accent}` : "" }}{{ v.labels.gender ? ` · ${v.labels.gender}` : "" }}</option>
       </select>
-      <select :value="wsVoice[w.id]?.model_id ?? models[0]?.id" :disabled="!wsVoice[w.id]?.voice_id" @change="setVoice(w.id, wsVoice[w.id]!.voice_id!, ($event.target as HTMLSelectElement).value)">
-        <option v-for="m in models" :key="m.id" :value="m.id">{{ m.label }}</option>
+      <select :value="wsVoice[w.id]?.model_id ?? ''" :disabled="!wsVoice[w.id]?.voice_id" @change="setVoice(w.id, wsVoice[w.id]!.voice_id!, ($event.target as HTMLSelectElement).value)">
+        <option value="">Tự chọn model tốt nhất cho tiếng {{ w.language }}</option>
+        <option v-for="m in modelsFor(w.language)" :key="m.id" :value="m.id">{{ m.label }}</option>
       </select>
       <button :disabled="!wsVoice[w.id]?.voice_id" @click="preview(voices.find((v) => v.voice_id === wsVoice[w.id]?.voice_id)!)">▶ Nghe thử</button>
     </div>

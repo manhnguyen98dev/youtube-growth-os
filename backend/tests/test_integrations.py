@@ -16,6 +16,7 @@ class FakeEleven:
 
     def __init__(self):
         self.calls = []
+        self.models_used = []
 
     def voices(self):
         return [{"voice_id": "voiceA", "name": "Linh", "category": "premade", "labels": {}, "preview_url": None},
@@ -23,6 +24,20 @@ class FakeEleven:
 
     def subscription(self):
         return {"tier": "creator", "character_count": 10, "character_limit": 100000}
+
+    def models(self):
+        return [{"id": "eleven_v4", "label": "v4", "languages": ["en", "vi"], "max_characters": 100000},
+                {"id": "eleven_multilingual_v2", "label": "v2", "languages": ["en"], "max_characters": 10000}]
+
+    def tts_timed(self, voice_id, text, out, model_id=None, language_code=None):
+        self.calls.append((voice_id, text))
+        self.models_used.append((model_id, language_code))
+        secs = max(1.0, len(text.split()) / 3)
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", f"sine=frequency=300:duration={secs}",
+                        "-f", "mp3", str(out)], check=True)
+        n = len(text)
+        return {"request_id": f"req{len(self.calls)}", "characters": n, "character_cost": str(n),
+                "starts": [secs * i / n for i in range(n)], "ends": [secs * (i + 1) / n for i in range(n)]}
 
     def tts(self, voice_id, text, out, model_id=elevenlabs.DEFAULT_MODEL, language_code=None):
         self.calls.append((voice_id, text))
@@ -120,19 +135,23 @@ def test_elevenlabs_voice_per_channel_with_cache(client, two_workspaces, eleven)
     assert v["status"] == "done" and v["provider"] == "elevenlabs" and v["detail"]["timing"] == "exact"
     voice = next(x for x in p["assets"] if x["kind"] == "voiceover" and x["active"])
     assert voice["origin"] == "ai_tts" and voice["ai_generated"] and "ElevenLabs" in voice["license"]
-    assert voice["provenance"]["voice_id"] == "voiceA" and voice["provenance"]["characters_billed"] == sum(len(t) for t in SCRIPT.values())
-    assert len(eleven.calls) == 4
-    # editing one section only re-bills that section
+    pv = voice["provenance"]
+    assert pv["voice_id"] == "voiceA" and pv["characters_billed"] == len("\n\n".join(SCRIPT.values()))
+    # whole script read in one request (natural flow); language-capable model chosen automatically
+    assert len(eleven.calls) == 1 and pv["requests"] == 1 and eleven.models_used[0] == ("eleven_v4", "en")
+    st = pv["section_times"]
+    assert [x["key"] for x in st] == list(SCRIPT) and all(a["end"] <= b2["start"] for a, b2 in zip(st, st[1:]))
+    # same script again: served from cache, no new charge
+    client.patch(_url(b, p["id"], "/options"), json={"voice_provider": "elevenlabs"})
+    assert len(eleven.calls) == 1
     p = _ready_script(client, b, p, {**SCRIPT, "loop": "Ask how close, never how big."})
-    assert len(eleven.calls) == 5
-    voice = next(x for x in p["assets"] if x["kind"] == "voiceover" and x["active"])
-    assert voice["provenance"]["sections_reused_from_cache"] == 3
+    assert len(eleven.calls) == 2
     # changing the channel voice regenerates projects still in production
     r = client.put(f"/api/workspaces/{b}/voice", json={"voice_id": "voiceB", "voice_name": "Minh"}).json()
     assert r["projects_updated"] == 1
     p = client.get(_url(b, p["id"])).json()
     voice = next(x for x in p["assets"] if x["kind"] == "voiceover" and x["active"])
-    assert voice["provenance"]["voice_id"] == "voiceB" and len(eleven.calls) == 9
+    assert voice["provenance"]["voice_id"] == "voiceB" and len(eleven.calls) == 3
     # an imported human recording still wins over generated voices
     assert sum(1 for x in p["assets"] if x["kind"] == "voiceover" and x["active"]) == 1
 
@@ -153,7 +172,7 @@ def test_elevenlabs_error_fails_stage_without_fake_success(client, two_workspace
 
     def boom(*a, **k):
         raise elevenlabs.ElevenLabsError("ElevenLabs lỗi 401: invalid key", code="elevenlabs_unauthorized")
-    eleven.tts = boom
+    eleven.tts = eleven.tts_timed = boom
     client.put(f"/api/workspaces/{b}/voice", json={"voice_id": "voiceA"})
     p = _produce(client, b)
     client.post(_url(b, p["id"], "/sources"), json={"url": "https://esa.int/x"})

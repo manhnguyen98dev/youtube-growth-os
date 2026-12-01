@@ -182,3 +182,10 @@ Actual output: `docs/test-results-m1.txt` — 40 passed on SQLite, 40 passed on 
 `backend/app/{config,db,models,errors,logging_setup,migrate,seed,main}.py`, `backend/app/services/*`,
 `backend/app/integrations/youtube.py`, `backend/app/api/*`, `backend/alembic/versions/0001_*.py`, `backend/tests/*`,
 `desktop/src/**`, `desktop/src-tauri/**`, `scripts/*.ps1`, `docs/*`, `.env.example`, `README.md`.
+
+### M5 fix — giọng ElevenLabs tiếng Việt (2026-12-01)
+- Nguyên nhân giọng "máy": model `eleven_multilingual_v2` không hỗ trợ tiếng Việt, và mỗi đoạn được đọc riêng nên ngữ điệu bị ngắt.
+- Nay: đọc danh sách model thật từ `/v1/models`, tự chọn model hỗ trợ ngôn ngữ của kênh (ưu tiên eleven_v4 → v3 → …), luôn gửi `language_code`.
+- Cả kịch bản đọc trong một request `/with-timestamps`; mốc thời gian từng đoạn lấy từ alignment theo ký tự (chính xác). Cache theo (giọng, model, ngôn ngữ, văn bản).
+- Kênh có thể để "Tự chọn model tốt nhất" (mặc định) hoặc chọn model cụ thể; model không hỗ trợ ngôn ngữ sẽ tự đổi và ghi `model_requested` vào provenance.
+- Đã kiểm tra thật: dự án 4, giọng Minh Sơn, eleven_v4, 130 ký tự, 1 request.

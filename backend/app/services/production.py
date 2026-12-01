@@ -513,37 +513,77 @@ def _voice_provider(s: Session, p: ProductionProject) -> tuple[str, str | None]:
 
 
 def _elevenlabs_voice(s, p, st, rev, mine) -> ProductionAsset:
+    """Script read in as few requests as the model allows (natural flow across sections); exact section times
+    come from ElevenLabs' character alignment. Chunks are cached by (voice, model, text): an unchanged chunk is
+    never billed twice."""
     import hashlib
+    import json as _json
     from app.integrations import elevenlabs
     v = ws_voice(s, p.workspace_id)
-    model = v.get("model_id") or elevenlabs.DEFAULT_MODEL
     client = elevenlabs.get_client()
+    try:
+        models = client.models()
+    except Exception:  # noqa: BLE001
+        models = elevenlabs.MODELS
+    lang = (p.language or "en").split("-")[0]
+    m = elevenlabs.pick_model(models, lang, v.get("model_id"))
+    if m is None:
+        raise elevenlabs.ElevenLabsError(f"Không có model ElevenLabs nào hỗ trợ ngôn ngữ “{lang}”", code="elevenlabs_no_model")
+    model, limit = m["id"], int(m.get("max_characters") or 5000)
+    secs = p.script["sections"]
+    sep = "\n\n"
+    chunks, cur = [], []
+    for i, sec in enumerate(secs):                       # group whole sections up to the model's request limit
+        if cur and len(sep.join(secs[j]["text"] for j in cur + [i])) > min(limit, 4500):
+            chunks.append(cur)
+            cur = []
+        cur.append(i)
+    chunks.append(cur)
     d = ensure_dirs(p)
     cache = d["assets"] / "_tts_cache"
     cache.mkdir(exist_ok=True)
-    parts, spent, reused, req_ids = [], 0, 0, []
-    for sec in p.script["sections"]:
-        h = hashlib.sha256(f"{v['voice_id']}|{model}|{sec['text']}".encode()).hexdigest()[:20]
-        f = cache / f"el_{h}.mp3"
-        if f.exists() and f.stat().st_size > 200:
-            reused += 1                       # never pay twice for the same sentence
+    files, local_times, spent, reused, req_ids = [], [], 0, 0, []
+    for ch in chunks:
+        text = sep.join(secs[i]["text"] for i in ch)
+        h = hashlib.sha256(f"{v['voice_id']}|{model}|{lang}|{text}".encode()).hexdigest()[:20]
+        f, meta_f = cache / f"el_{h}.mp3", cache / f"el_{h}.json"
+        if f.exists() and meta_f.exists():
+            meta = _json.loads(meta_f.read_text("utf-8"))
+            reused += len(ch)
         else:
-            meta = client.tts(v["voice_id"], sec["text"], f, model_id=model, language_code=(p.language or "")[:2] or None)
-            spent += meta.get("characters") or len(sec["text"])
+            meta = client.tts_timed(v["voice_id"], text, f, model_id=model, language_code=lang)
+            meta_f.write_text(_json.dumps({k: meta[k] for k in ("starts", "ends", "character_cost")}), "utf-8")
+            spent += int(meta.get("character_cost") or len(text))
             req_ids.append(meta.get("request_id"))
-        parts.append(f)
-    out = d["assets"] / f"voice_el_r{rev}_{v['voice_id'][:8]}.wav"
-    times = media.concat_audio(parts, out)
+        starts, ends = meta.get("starts") or [], meta.get("ends") or []
+        dur = media.probe(f).duration or 0.0
+        pos, times = 0, []
+        for i in ch:
+            n = len(secs[i]["text"])
+            if len(starts) >= len(text) and n:
+                t0, t1 = starts[pos], ends[pos + n - 1]
+            else:                                         # no alignment: proportional estimate
+                t0, t1 = dur * pos / max(len(text), 1), dur * (pos + n) / max(len(text), 1)
+            times.append((t0, t1))
+            pos += n + len(sep)
+        files.append(f)
+        local_times.append(times)
+    out = d["assets"] / f"voice_el_r{rev}_{v['voice_id'][:8]}_{model}.wav"
+    offsets = media.concat_audio(files, out, gap=0.3)
+    section_times = []
+    for (c0, _c1), times in zip(offsets, local_times):
+        section_times += [(round(c0 + a, 3), round(c0 + b, 3)) for a, b in times]
     for old in mine:
         old.active = False
     return _register(s, p, out, "voiceover", origin="ai_tts", ai_generated=True,
                      license="ElevenLabs — quyền dùng thương mại theo gói ElevenLabs của bạn",
                      provenance={"tool": "elevenlabs", "provider": "elevenlabs", "voice_id": v["voice_id"],
-                                 "voice_name": v.get("voice_name"), "model_id": model, "script_revision": rev,
+                                 "voice_name": v.get("voice_name"), "model_id": model, "language": lang,
+                                 "model_requested": v.get("model_id"), "script_revision": rev, "requests": len(chunks),
                                  "characters_billed": spent, "sections_reused_from_cache": reused,
                                  "request_ids": [x for x in req_ids if x],
                                  "section_times": [{"key": sec["key"], "start": t0, "end": t1}
-                                                   for sec, (t0, t1) in zip(p.script["sections"], times)]})
+                                                   for sec, (t0, t1) in zip(secs, section_times)]})
 
 
 def h_voiceover(s, p, st, actor):
@@ -557,10 +597,12 @@ def h_voiceover(s, p, st, actor):
                                                       "timing": "estimated", "script_revision": rev})
         return
     provider, reason = _voice_provider(s, p)
-    vid = ws_voice(s, p.workspace_id).get("voice_id")
+    wv = ws_voice(s, p.workspace_id)
     gen = [a for a in mine if a.origin in GENERATED_VOICE and (a.provenance or {}).get("script_revision") == rev
            and ((a.provenance or {}).get("provider") or ("espeak" if a.origin == "local_tts" else "")) == provider
-           and (provider != "elevenlabs" or (a.provenance or {}).get("voice_id") == vid)]
+           and (provider != "elevenlabs" or ((a.provenance or {}).get("voice_id") == wv.get("voice_id")
+                                             and "language" in (a.provenance or {})          # v2 pipeline (language-aware)
+                                             and (a.provenance or {}).get("model_requested") == wv.get("model_id")))]
     if gen:
         _set(st, "done", provider=provider, detail={"asset_id": gen[-1].id, "duration": gen[-1].duration_seconds,
                                                     "timing": "exact", "script_revision": rev})
