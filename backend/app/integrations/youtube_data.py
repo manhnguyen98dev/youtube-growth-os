@@ -140,7 +140,7 @@ class RealYouTubeData:
         return [i["contentDetails"]["videoId"] for i in data.get("items", []) if i.get("contentDetails", {}).get("videoId")]
 
     def comment_threads(self, video_id, max_results):
-        data = self._get("/commentThreads", {"part": "snippet", "videoId": video_id, "order": "relevance",
+        data = self._get("/commentThreads", {"part": "snippet,replies", "videoId": video_id, "order": "relevance",
                                              "textFormat": "plainText", "maxResults": min(max_results, 100)})
         return data.get("items", [])
 

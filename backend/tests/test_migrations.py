@@ -11,7 +11,8 @@ EXPECTED = {"workspaces", "workspace_settings", "youtube_accounts", "channel_aut
             "discovery_queries", "competitor_watchlists", "competitors", "market_briefs", "audience_insights",
             "youtube_quota_ledger", "channel_plans", "content_ideas", "launch_checklist_items",
             "production_templates", "production_projects", "production_stages", "production_tasks",
-            "production_assets", "production_qa_runs"}
+            "production_assets", "production_qa_runs", "comment_runs", "comment_records", "comment_clusters", "reply_drafts",
+            "own_video_metrics", "learning_insights"}
 
 
 def test_upgrade_from_empty_creates_all_tables(db_url):

@@ -182,8 +182,12 @@ def derive_templates(s: Session, ws_id: int) -> list[ProductionTemplate]:
 
 
 def template_for(s: Session, ws_id: int, fmt: str) -> ProductionTemplate:
-    t = s.scalar(select(ProductionTemplate).where(ProductionTemplate.workspace_id == ws_id, ProductionTemplate.format == fmt)
-                 .order_by(ProductionTemplate.is_default.desc(), ProductionTemplate.id))
+    from app.services.audience import learning_signals
+    cands = list(s.scalars(select(ProductionTemplate).where(ProductionTemplate.workspace_id == ws_id, ProductionTemplate.format == fmt)
+                           .order_by(ProductionTemplate.is_default.desc(), ProductionTemplate.id)))
+    perf = learning_signals(s, ws_id).get("template", {})
+    better = [c for c in cands if perf.get(c.name, 1.0) >= 1.2]       # a template that clearly wins on your channel
+    t = max(better, key=lambda c: perf[c.name]) if better else (cands[0] if cands else None)
     if t is None:
         derive_templates(s, ws_id)
         t = s.scalar(select(ProductionTemplate).where(ProductionTemplate.workspace_id == ws_id, ProductionTemplate.format == fmt))
@@ -207,6 +211,10 @@ def schedule_ideas(s: Session, ws_id: int, start: date | None = None) -> dict:
     per_week = {LONG: cad.get("long_form_per_week") or 0, SHORT: cad.get("shorts_per_week") or 0}
     ideas = list(s.scalars(select(ContentIdea).where(ContentIdea.workspace_id == ws_id, ContentIdea.status == "selected")
                            .order_by(ContentIdea.rank.is_(None), ContentIdea.rank, ContentIdea.id)))
+    # M7 feedback loop: pillars that perform better on YOUR channel (medium/high confidence only) go first
+    from app.services.audience import learning_signals
+    boost = learning_signals(s, ws_id).get("pillar", {})
+    ideas.sort(key=lambda i: -(boost.get(i.pillar or "", 1.0)))       # stable: keeps rank order inside a pillar
     assigned = 0
     for fmt in (LONG, SHORT):
         taken = sorted(i.planned_for for i in ideas if i.format == fmt and i.planned_for)

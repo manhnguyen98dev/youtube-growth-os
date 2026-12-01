@@ -2,9 +2,7 @@
 import { onMounted } from "vue";
 import { store } from "./store";
 
-const soon = [
-  ["audience", "Audience Insights", "M7"], ["analytics", "Analytics & Learning", "M7"],
-];
+const soon: string[][] = [];
 onMounted(() => { store.refresh(); setInterval(() => store.refresh(), 15000); });
 </script>
 
@@ -25,11 +23,14 @@ onMounted(() => { store.refresh(); setInterval(() => store.refresh(), 15000); })
         <router-link to="/launch" class="nav">Channel Launch Studio</router-link>
         <router-link to="/planner" class="nav">Content Planner</router-link>
         <router-link to="/production" class="nav">Production Studio</router-link>
+        <div class="group">Học từ người xem</div>
+        <router-link to="/audience" class="nav">Audience Insights</router-link>
+        <router-link to="/learning" class="nav">Analytics & Learning</router-link>
         <div class="group">Kênh</div>
         <router-link v-for="w in store.workspaces" :key="w.id" :to="`/workspaces/${w.id}`" class="nav ws">
           <span class="dot" :class="{ on: !!w.authorization }"></span>{{ w.name }}
         </router-link>
-        <div class="group">Sắp có</div>
+        <div v-if="soon.length" class="group">Sắp có</div>
         <router-link v-for="[slug, name, m] in soon" :key="slug" :to="`/soon/${slug}`" class="nav dim">
           {{ name }} <span class="ms">{{ m }}</span></router-link>
       </nav>

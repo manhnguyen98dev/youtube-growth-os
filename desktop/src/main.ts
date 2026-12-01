@@ -13,6 +13,8 @@ import Launch from "./views/Launch.vue";
 import Planner from "./views/Planner.vue";
 import Production from "./views/Production.vue";
 import Settings from "./views/Settings.vue";
+import Audience from "./views/Audience.vue";
+import Learning from "./views/Learning.vue";
 import "./style.css";
 
 const router = createRouter({
@@ -29,6 +31,8 @@ const router = createRouter({
     { path: "/planner", component: Planner },
     { path: "/production", component: Production },
     { path: "/settings", component: Settings },
+    { path: "/audience", component: Audience },
+    { path: "/learning", component: Learning },
     { path: "/soon/:name", component: Placeholder, props: true },
   ],
 });
