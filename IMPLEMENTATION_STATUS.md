@@ -1,6 +1,30 @@
 # IMPLEMENTATION_STATUS
 
-_Last updated: 2026-11-30 (Milestone 3)_
+_Last updated: 2026-12-01 (Milestone 4)_
+
+## Milestone 4 — Channel Launch Studio (completed and tested)
+| Module | Evidence |
+|---|---|
+| Migration `0004`: channel_plans (versioned, never overwritten), content_ideas, launch_checklist_items | `test_migrations.py` (SQLite + PostgreSQL 16) |
+| Deterministic plan generator (`deterministic_v1`, `ai_status=not_configured`) built only from collected evidence: latest market brief, keyword audits, audience questions, competitors; inputs + fingerprint stored | `test_generate_full_plan_from_evidence`, `test_plan_requires_market_brief` |
+| Positioning statement, audience promise, segment, heuristic differentiator; disclaimer that channel keywords don't decide classification/recommendation | idem |
+| Channel name candidates with rationale; token-based look-alike check against competitor names (`too_similar` / `contains_competitor_name`); app never registers names | `test_name_candidates_flag_competitor_lookalikes` |
+| Description draft (≤ 1000 chars) and channel keywords field (≤ 500 chars) using only PASSED/provisional keywords; failed keywords become explicit exclusions | `test_validated_keywords_drive_channel_keywords_and_exclusions` |
+| Content pillars (brief pillars → validated keywords → seed topics, generic words filtered), playlists per pillar, visual identity + thumbnail system brief with outlier references | `test_generate_full_plan_from_evidence` |
+| Cadence + Shorts/long-form backlog split from workspace strategy (long_form 24/6, shorts 6/24, mixed 15/15) | `test_strategy_controls_backlog_split` |
+| First 30 ideas: audience/insight, pillar, primary + secondary keywords with validation state, competitor reference videos, winning pattern, evidence + confidence, format/duration/language, adaptation plan (no copying), effort + assets; proven patterns ranked first; everything else labelled `experiment` | `test_thirty_ideas_are_evidence_linked_and_formats_separate` |
+| Idempotent generate (same evidence → same plan; `force` → new version), history, user edits stored separately from generated text, accept (archives previous accepted) | `test_generate_is_idempotent_and_versioned`, `test_user_edits_and_acceptance` |
+| User-controlled setup checklist (13 steps with YouTube/Studio links), done-by/at recorded; idea status proposed/selected/rejected; manual ideas are always experiments | `test_checklist_and_idea_status`, `test_manual_idea_is_an_experiment` |
+| Workspace isolation + local token on writes | `test_workspace_isolation`, `test_writes_need_local_token` |
+| Desktop Channel Launch Studio (plan / 30 ideas / checklist tabs) | Playwright demo `demo-m4.mp4` on real data |
+
+Actual output: `docs/test-results-m4.txt` — 122 passed on SQLite and on PostgreSQL 16, plus the real-data run.
+
+### M4 known limitations
+- No AI key yet: texts are templates filled with evidence; working titles can read awkwardly (e.g. adjectives as topics in English) and must be rewritten by the user. Adding a Gemini/Claude key later only rewrites copy; evidence links stay.
+- Quality depends on the competitor corpus: the "History in 60 Seconds" demo corpus has few Shorts outliers, so 27/30 of its ideas are experiments (shown honestly).
+- Name check only compares with discovered competitors; no handle/trademark lookup.
+- Durations are medians of reference videos, clamped to 15–60 s (Shorts) and 5–30 min (long-form).
 
 ## Milestone 3 — Keyword Lab (completed and tested)
 | Module | Evidence |
@@ -98,10 +122,10 @@ Actual output: `docs/test-results-m1.txt` — 40 passed on SQLite, 40 passed on 
 - Anthropic and/or Gemini API key (M2+), Telegram bot token + chat id (M8)
 - vidIQ: only if an authorized API/export exists (M3); ElevenLabs API key (M5)
 
-## Next steps — Milestone 4 (Channel Launch Studio)
-1. Channel positioning + audience promise from market brief, pillars and passed keywords.
-2. Channel description, channel keywords, playlists, first 30 evidence-linked ideas (Shorts and long-form separate).
-3. Launch checklist; AI drafting when a Gemini/Claude key is added (deterministic templates until then).
+## Next steps — Milestone 5 (Content planner and production)
+1. Move selected ideas into production items; script/outline workflow (template-based until an AI key exists).
+2. Asset checklist and manual-task handling for unsupported tools; assembly + QA checks.
+3. Keep ideas evidence-linked through production.
 
 ## (Done) Former M2 plan
 1. YouTube Data API client with persisted quota ledger (per-workspace + global search budget, no retry on quotaExceeded).

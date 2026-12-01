@@ -398,10 +398,12 @@ def is_audience_question(text: str, lang: str | None = None) -> bool:
 # Words/phrases that are too generic to be a searchable topic keyword on their own (Keyword Lab only).
 GENERIC_EN = set("""over about after before into out side hour hours minute minutes year years time times day days week
 best great greatest top first last ever never people world thing things life big little real true story stories teach
-while go going full new old most every something everything nothing someone why what how just like""".split())
+while go going full new old most every something everything nothing someone why what how just like
+help feel smart comfy facts fact built power terrifying amazing incredible explained""".split())
 GENERIC_VI = {"mãi mãi", "thành công", "thực sự", "bất ngờ", "xảy ra", "hàng tỷ", "tỷ lần", "không thể", "có thể",
               "như thế", "điều gì", "tại sao", "kinh ngạc", "đáng sợ", "sự thật", "lần đầu", "đầu tiên", "cuối cùng",
-              "thế giới", "con người", "bây giờ", "mọi người", "thực tế", "hoàn toàn", "khám phá", "giải mã"}
+              "thế giới", "con người", "bây giờ", "mọi người", "thực tế", "hoàn toàn", "khám phá", "giải mã", "cực gắt", "cực kỳ", "siêu hay", "giải thích", "kiến thức",
+              "hình thành", "xây dựng", "dễ hiểu", "bí ẩn"}
 
 
 def is_keyword_worthy(term: str, lang: str | None) -> bool:

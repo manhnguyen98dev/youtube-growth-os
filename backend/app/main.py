@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.keyword_routes import router as keyword_router
+from app.api.launch_routes import router as launch_router
 from app.api.research_routes import router as research_router
 from app.api.routes import router
 from app.config import get_settings
@@ -19,7 +20,7 @@ from app.logging_setup import configure_logging
 from app.services.system import recover_after_restart
 
 log = logging.getLogger("growth_os")
-VERSION = "0.3.0-m3"
+VERSION = "0.4.0-m4"
 
 
 @asynccontextmanager
@@ -83,6 +84,7 @@ def create_app() -> FastAPI:
     app.include_router(router)
     app.include_router(research_router)
     app.include_router(keyword_router)
+    app.include_router(launch_router)
     return app
 
 

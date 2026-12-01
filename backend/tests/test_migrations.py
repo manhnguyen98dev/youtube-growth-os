@@ -9,7 +9,7 @@ EXPECTED = {"workspaces", "workspace_settings", "youtube_accounts", "channel_aut
             "video_versions", "approval_requests", "approval_events", "publishing_jobs", "jobs", "app_settings",
             "alembic_version", "keyword_candidates", "keyword_sources", "keyword_search_audits", "keyword_search_results", "vidiq_keyword_metrics", "yt_channels", "channel_snapshots", "yt_videos", "video_snapshots", "discovery_runs",
             "discovery_queries", "competitor_watchlists", "competitors", "market_briefs", "audience_insights",
-            "youtube_quota_ledger"}
+            "youtube_quota_ledger", "channel_plans", "content_ideas", "launch_checklist_items"}
 
 
 def test_upgrade_from_empty_creates_all_tables(db_url):
@@ -27,7 +27,7 @@ def test_every_channel_table_has_workspace_scope(db_url):
     for t in ["workspace_settings", "channel_authorizations", "video_packages", "video_versions",
               "approval_requests", "approval_events", "publishing_jobs", "jobs", "discovery_runs",
               "discovery_queries", "competitor_watchlists", "competitors", "market_briefs", "audience_insights", "keyword_candidates", "keyword_sources",
-              "keyword_search_audits", "keyword_search_results", "vidiq_keyword_metrics"]:
+              "keyword_search_audits", "keyword_search_results", "vidiq_keyword_metrics", "channel_plans", "content_ideas", "launch_checklist_items"]:
         assert "workspace_id" in {c["name"] for c in insp.get_columns(t)}, t
 
 

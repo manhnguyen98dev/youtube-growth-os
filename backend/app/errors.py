@@ -46,3 +46,8 @@ class SystemPaused(AppError):
 class IntegrationNotConfigured(AppError):
     status_code = 503
     code = "integration_not_configured"
+
+
+class ValidationFailed(AppError):
+    status_code = 422
+    code = "validation_error"

@@ -66,3 +66,15 @@ Workspace settings used: `seed_topics` (list of strings), `competitor_refresh_ho
 | GET | /api/integrations/vidiq/status | |
 
 Workspace setting: `keyword_relevance_threshold` (default 5).
+
+## Milestone 4 — Channel Launch Studio
+| Method | Path | Notes |
+|---|---|---|
+| POST | /api/workspaces/{id}/channel-plan/generate | body {force?}; same evidence returns the existing plan (`created=false`) |
+| GET | /api/workspaces/{id}/channel-plan | latest plan with `effective` (user edits over generated), checklist |
+| GET | /api/workspaces/{id}/channel-plans | version history |
+| GET/PATCH | /api/workspaces/{id}/channel-plans/{pid} | PATCH {edits: chosen_name/positioning_statement/audience_promise/description/channel_keywords/exclusions_extra, status: draft/accepted/archived} |
+| PATCH | /api/workspaces/{id}/launch-checklist/{item} | {done} — records who/when |
+| GET | /api/workspaces/{id}/content-ideas | plan_id? (default latest), format, status, pillar |
+| POST | /api/workspaces/{id}/content-ideas | manual idea {title, format, pillar?, keyword?, notes?} — always an experiment |
+| PATCH | /api/workspaces/{id}/content-ideas/{iid} | {status: proposed/selected/rejected, notes?, title?} |
