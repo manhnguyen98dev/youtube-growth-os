@@ -59,7 +59,12 @@ jobs:
       - name: Bundle ffmpeg (GPL build with libx264)
         run: |
           $zip = "$env:RUNNER_TEMP\ffmpeg.zip"
-          Invoke-WebRequest "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n7.1-latest-win64-gpl-7.1.zip" -OutFile $zip
+          # pick the newest stable (nX.Y) GPL win64 build from BtbN's rolling "latest" release; fall back to master
+          $rel = Invoke-RestMethod -Headers @{ Authorization = "Bearer ${{ github.token }}" } "https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/tags/latest"
+          $asset = $rel.assets | Where-Object { $_.name -match '^ffmpeg-n[0-9.]+-latest-win64-gpl-[0-9.]+\.zip$' } | Sort-Object name -Descending | Select-Object -First 1
+          if (-not $asset) { $asset = $rel.assets | Where-Object { $_.name -eq 'ffmpeg-master-latest-win64-gpl.zip' } }
+          Write-Host "ffmpeg: $($asset.name)"
+          Invoke-WebRequest $asset.browser_download_url -OutFile $zip
           Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP\ff" -Force
           $bin = Get-ChildItem "$env:RUNNER_TEMP\ff" -Recurse -Filter ffmpeg.exe | Select-Object -First 1
           New-Item -ItemType Directory -Force desktop/src-tauri/resources/bin | Out-Null
