@@ -104,3 +104,14 @@ Workspace setting: `keyword_relevance_threshold` (default 5).
 | GET | /api/production/tools | ffmpeg / ffprobe / espeak availability |
 
 Config: `MEDIA_DIR` (default `<data>/media`), `FFMPEG_PATH`, `FFPROBE_PATH`, `ESPEAK_PATH`, `VOICE_PROVIDER`, `INBOX_SCAN_SECONDS`.
+
+## Settings and integrations (M5 addendum)
+| Method | Path | Notes |
+|---|---|---|
+| GET | /api/settings/integrations | {store, items:[name,label,configured,source,hint(last 4)]} — never the value |
+| PUT/DELETE | /api/settings/integrations/{name} | {value}; stored in the OS credential store |
+| POST | /api/settings/integrations/{name}/test | read-only check (ElevenLabs subscription, Pexels search, YouTube i18nRegions 1 unit, Gemini models) |
+| GET | /api/settings/elevenlabs/voices | voices + models |
+| GET/PUT | /api/workspaces/{id}/voice | {voice_id, voice_name, model_id}; PUT regenerates voices of projects still in production |
+| GET | /api/workspaces/{id}/production/{pid}/stock/search | provider nasa/pexels, q, kind image/video, page |
+| POST | /api/workspaces/{id}/production/{pid}/stock/import | {provider, id, kind, section_key} |

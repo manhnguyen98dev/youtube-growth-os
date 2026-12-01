@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_session, require_local_token
 from app.config import get_settings
+from app.services import secrets
 from app.errors import Conflict
 from app.integrations.youtube_data import YouTubeData, get_youtube_data
 from app.models_research import (
@@ -84,7 +85,7 @@ def _brief_out(b: MarketBrief) -> dict:
 def research_status(db: DB, src: SRC) -> dict:
     s = get_settings()
     return {"data_source": "mock" if src.is_mock else "youtube_data_api_v3",
-            "api_key": "configured" if s.youtube_api_key else "missing",
+            "api_key": "configured" if (s.youtube_api_key or secrets.get("youtube_api_key")) else "missing",
             "quota": quota.summary(db), "scheduler": scheduler.status()}
 
 

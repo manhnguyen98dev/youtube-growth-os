@@ -25,6 +25,17 @@ _Last updated: 2026-12-01 (Milestone 5)_
 
 Real run (demo DB, workspace "Khoa Học Dễ Hiểu"): Short "Bí ẩn phía sau hố đen" went from idea to `awaiting_approval` in ≈ 20 s of processing after the script was written (28.9 s video, −16.5 LUFS, all technical checks passed); a second Short was produced live in the UI demo. Actual output: `docs/test-results-m5.txt`.
 
+### M5 addendum — Settings, ElevenLabs voice, real photos (2026-12-01)
+| Module | Evidence |
+|---|---|
+| Settings screen: shared credentials (YouTube, ElevenLabs, Pexels, Gemini, Claude, Telegram) stored in the OS credential store (Windows Credential Manager via `keyring`; dev-only 0600 file when no OS store); env var wins; values never returned/logged/stored in the DB; cheap read-only "test" per key | `test_secrets_are_stored_but_never_returned`, `test_environment_variable_wins`, `test_workspace_settings_reject_secrets` |
+| ElevenLabs voice per workspace (voice + model), per-section TTS with exact timing, cache by (voice, model, text) so unchanged sentences are never billed twice, billed characters + request ids in provenance, voice change regenerates projects still in production, errors fail the stage (no fake success), missing key → manual task with reason | `test_elevenlabs_*` (fake client) |
+| Real photos/footage: NASA Image and Video Library (no key) and Pexels (key) search inside Production Studio, import re-resolved by id server-side, download host allowlist (nasa.gov / pexels.com), licence + author + source URL in provenance, copyright hint warnings, image credits added to the description | `test_stock_*`, real NASA run |
+| Render: pictures with another aspect ratio are fitted over a blurred fill (no black bars, no cropping) | demo |
+
+Real run: Short "Mặt trời hoạt động thế nào?" with 4 real NASA SDO images → `video-mau-mat-troi-anh-nasa.mp4` (demo `demo-m5b.mp4`). 141 tests pass on SQLite and PostgreSQL 16.
+**Not yet tested with real credentials:** ElevenLabs and Pexels (keys were not visible to the cloud session that built this; they will be verified in the next session). Nothing claims they work until then.
+
 ### M5 known limitations
 - No AI key: the script is a skeleton the user writes; facts are not checked automatically (the user confirms).
 - The espeak-ng voice is a robotic local draft for timing only; replace it with a real recording/ElevenLabs before publishing. ElevenLabs, Google Flow, music libraries have no tested integration — they are manual tasks.

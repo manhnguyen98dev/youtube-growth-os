@@ -72,7 +72,7 @@ STAGES: list[tuple[str, str, list[str]]] = [
     ("captions", "auto", ["voiceover"]),
     ("assembly", "auto", ["voiceover", "visuals", "music", "captions"]),
     ("thumbnail", "auto", ["visuals"]),
-    ("seo", "auto", ["voiceover", "research"]),
+    ("seo", "auto", ["voiceover", "research", "visuals"]),
     ("qa_technical", "auto", ["assembly", "thumbnail"]),
     ("qa_editorial", "hybrid", ["script", "research", "seo"]),
     ("qa_rights", "hybrid", ["assembly"]),
@@ -486,29 +486,93 @@ def h_shotlist(s, p, st, actor):
     _set(st, "done", detail={"shots": len(shots), "kind": "template_from_script"})
 
 
-def _voice_provider(p: ProductionProject) -> str:
+VOICE_PROVIDERS = ("auto", "manual", "espeak", "elevenlabs")
+GENERATED_VOICE = ("local_tts", "ai_tts")
+
+
+def ws_voice(s: Session, ws_id: int) -> dict:
+    from app.models import WorkspaceSetting
+    row = s.scalar(select(WorkspaceSetting).where(WorkspaceSetting.workspace_id == ws_id, WorkspaceSetting.key == "voice"))
+    return row.value if row and isinstance(row.value, dict) else {}
+
+
+def _voice_provider(s: Session, p: ProductionProject) -> tuple[str, str | None]:
+    """Returns (provider, reason_if_manual)."""
+    from app.integrations import elevenlabs
     want = (p.options or {}).get("voice_provider") or get_settings().voice_provider
+    v = ws_voice(s, p.workspace_id)
+    el_ready = elevenlabs.configured() and bool(v.get("voice_id"))
+    if want in ("auto", "elevenlabs") and el_ready:
+        return "elevenlabs", None
+    if want == "elevenlabs":
+        return "manual", ("Chưa có ElevenLabs API key trong Cài đặt." if not elevenlabs.configured()
+                          else "Kênh này chưa chọn giọng ElevenLabs (Cài đặt → Giọng đọc theo kênh).")
     if want in ("auto", "espeak") and media.tool_status()["espeak"]:
-        return "espeak"
-    return "manual"
+        return "espeak", None
+    return "manual", None
+
+
+def _elevenlabs_voice(s, p, st, rev, mine) -> ProductionAsset:
+    import hashlib
+    from app.integrations import elevenlabs
+    v = ws_voice(s, p.workspace_id)
+    model = v.get("model_id") or elevenlabs.DEFAULT_MODEL
+    client = elevenlabs.get_client()
+    d = ensure_dirs(p)
+    cache = d["assets"] / "_tts_cache"
+    cache.mkdir(exist_ok=True)
+    parts, spent, reused, req_ids = [], 0, 0, []
+    for sec in p.script["sections"]:
+        h = hashlib.sha256(f"{v['voice_id']}|{model}|{sec['text']}".encode()).hexdigest()[:20]
+        f = cache / f"el_{h}.mp3"
+        if f.exists() and f.stat().st_size > 200:
+            reused += 1                       # never pay twice for the same sentence
+        else:
+            meta = client.tts(v["voice_id"], sec["text"], f, model_id=model, language_code=(p.language or "")[:2] or None)
+            spent += meta.get("characters") or len(sec["text"])
+            req_ids.append(meta.get("request_id"))
+        parts.append(f)
+    out = d["assets"] / f"voice_el_r{rev}_{v['voice_id'][:8]}.wav"
+    times = media.concat_audio(parts, out)
+    for old in mine:
+        old.active = False
+    return _register(s, p, out, "voiceover", origin="ai_tts", ai_generated=True,
+                     license="ElevenLabs — quyền dùng thương mại theo gói ElevenLabs của bạn",
+                     provenance={"tool": "elevenlabs", "provider": "elevenlabs", "voice_id": v["voice_id"],
+                                 "voice_name": v.get("voice_name"), "model_id": model, "script_revision": rev,
+                                 "characters_billed": spent, "sections_reused_from_cache": reused,
+                                 "request_ids": [x for x in req_ids if x],
+                                 "section_times": [{"key": sec["key"], "start": t0, "end": t1}
+                                                   for sec, (t0, t1) in zip(p.script["sections"], times)]})
 
 
 def h_voiceover(s, p, st, actor):
     rev = p.script.get("revision")
     mine = [a for a in assets(s, p, "voiceover")]
-    user_voice = [a for a in mine if a.origin != "local_tts"]
+    user_voice = [a for a in mine if a.origin not in GENERATED_VOICE]
     if user_voice:
         _close_tasks(s, p, "voiceover", actor, "voice imported")
         a = user_voice[-1]
         _set(st, "done", provider="imported", detail={"asset_id": a.id, "duration": a.duration_seconds,
                                                       "timing": "estimated", "script_revision": rev})
         return
-    tts = [a for a in mine if a.origin == "local_tts" and (a.provenance or {}).get("script_revision") == rev]
-    if tts:
-        _set(st, "done", provider="espeak", detail={"asset_id": tts[-1].id, "duration": tts[-1].duration_seconds,
+    provider, reason = _voice_provider(s, p)
+    vid = ws_voice(s, p.workspace_id).get("voice_id")
+    gen = [a for a in mine if a.origin in GENERATED_VOICE and (a.provenance or {}).get("script_revision") == rev
+           and ((a.provenance or {}).get("provider") or ("espeak" if a.origin == "local_tts" else "")) == provider
+           and (provider != "elevenlabs" or (a.provenance or {}).get("voice_id") == vid)]
+    if gen:
+        _set(st, "done", provider=provider, detail={"asset_id": gen[-1].id, "duration": gen[-1].duration_seconds,
                                                     "timing": "exact", "script_revision": rev})
         return
-    if _voice_provider(p) == "espeak":
+    if provider == "elevenlabs":
+        a = _elevenlabs_voice(s, p, st, rev, mine)
+        _close_tasks(s, p, "voiceover", actor, "ElevenLabs voice generated")
+        _set(st, "done", provider="elevenlabs", detail={"asset_id": a.id, "duration": a.duration_seconds, "timing": "exact",
+                                                        "script_revision": rev, "voice": a.provenance.get("voice_name"),
+                                                        "characters_billed": a.provenance.get("characters_billed")})
+        return
+    if provider == "espeak":
         d = ensure_dirs(p)
         parts = []
         for i, sec in enumerate(p.script["sections"]):
@@ -520,7 +584,7 @@ def h_voiceover(s, p, st, actor):
         for old in mine:
             old.active = False
         a = _register(s, p, out, "voiceover", origin="local_tts", ai_generated=True, license="generated locally (espeak-ng)",
-                      provenance={"tool": "espeak-ng", "script_revision": rev,
+                      provenance={"tool": "espeak-ng", "provider": "espeak", "script_revision": rev,
                                   "section_times": [{"key": sec["key"], "start": t0, "end": t1}
                                                     for sec, (t0, t1) in zip(p.script["sections"], times)],
                                   "note": "Giọng máy cục bộ để căn thời gian; nên thay bằng giọng thật trước khi đăng."})
@@ -528,14 +592,14 @@ def h_voiceover(s, p, st, actor):
                                                     "script_revision": rev, "warning": "synthetic_draft_voice"})
         return
     _task(s, p, "voiceover", _t(p.language, "Thu âm hoặc tạo giọng đọc", "Record or generate the voice-over"),
-          _t(p.language, "Chưa kết nối nhà cung cấp giọng đọc (ElevenLabs cần API key riêng của app). Thu âm giọng của bạn hoặc "
+          _t(p.language, "Chưa dùng được giọng tự động cho kênh này (ElevenLabs cần API key trong Cài đặt và giọng đã chọn cho kênh). Thu âm giọng của bạn hoặc "
                          "tạo bằng công cụ bạn có quyền dùng, theo đúng kịch bản bên dưới, rồi thả file vào thư mục inbox/voiceover "
                          "hoặc tải lên. Ghi rõ nếu là giọng AI.",
              "No voice provider connected (ElevenLabs needs the app's own API key). Record yourself or use a tool you are "
              "licensed for, following the script below, then drop the file into inbox/voiceover or upload it. Say if it is AI."),
           tool="ElevenLabs / micro", prompts=[{"section": x["key"], "text": x["text"]} for x in p.script["sections"]],
-          expected={"kind": "voiceover", "min_count": 1, "drop_folder": "inbox/voiceover"})
-    _set(st, "waiting_for_manual_action", provider="manual")
+          expected={"kind": "voiceover", "min_count": 1, "drop_folder": "inbox/voiceover", "reason": reason})
+    _set(st, "waiting_for_manual_action", provider="manual", detail={"reason": reason} if reason else None)
 
 
 def min_visuals(p: ProductionProject) -> int:
@@ -551,13 +615,14 @@ def h_visuals(s, p, st, actor):
                                  "local_cards": sum(1 for a in vis if a.origin == "generated_local")})
         return
     _task(s, p, "visuals", _t(p.language, f"Tạo {need - len(vis)} hình ảnh/video còn thiếu", f"Create {need - len(vis)} missing visuals"),
-          _t(p.language, "Công cụ tạo ảnh/video (vd. Google Flow) không có API được hỗ trợ, nên bạn tự gửi các prompt dưới đây, "
-                         "tải kết quả về rồi thả vào inbox/visuals (đặt tên s1_, s2_… theo thứ tự) hoặc tải lên. "
-                         "Hoặc bấm “Tạo thẻ chữ cục bộ” để có bản nháp. Không dùng hình/cảnh quay của kênh khác.",
+          _t(p.language, "Chọn ảnh/video thật cho từng phần: tìm trong thư viện NASA (miễn phí) hoặc Pexels ngay trong app, "
+                         "hoặc tự tạo bằng công cụ AI (Google Flow chưa có API: gửi prompt bên dưới, tải kết quả về, thả vào "
+                         "inbox/visuals với tên s1_, s2_… hoặc tải lên). “Tạo thẻ chữ tạm” chỉ để làm bản nháp. "
+                         "Không dùng hình/cảnh quay của kênh khác.",
              "Image/video tools (e.g. Google Flow) have no supported API here: submit the prompts below yourself, download "
              "the results and drop them into inbox/visuals (name them s1_, s2_… in order) or upload. Or press “Local text "
              "cards” for a draft. Never use other channels' footage."),
-          tool="Google Flow / công cụ ảnh", prompts=[{"section": x["section"], "prompt": x["visual_prompt"],
+          tool="NASA / Pexels / công cụ AI", prompts=[{"section": x["section"], "prompt": x["visual_prompt"],
                                                      "aspect_ratio": x["aspect_ratio"]} for x in p.shotlist],
           expected={"kind": "visuals", "min_count": need, "drop_folder": "inbox/visuals"})
     _set(st, "waiting_for_manual_action", detail={"visuals": len(vis), "required": need})
@@ -680,6 +745,18 @@ def _fmt_ts(t: float) -> str:
     return f"{t // 60}:{t % 60:02d}" if t < 3600 else f"{t // 3600}:{t % 3600 // 60:02d}:{t % 60:02d}"
 
 
+def image_credits(s, p) -> list[str]:
+    out = []
+    for a in assets(s, p, ("image", "video_clip")):
+        st_ = (a.provenance or {}).get("stock")
+        if not st_:
+            continue
+        c = "NASA" if st_["provider"] == "nasa" else f"{st_.get('author') or 'Pexels'} / Pexels"
+        if c not in out:
+            out.append(c)
+    return out
+
+
 def build_seo(s, p) -> dict:
     b = p.brief or {}
     kws = [k for k in [b.get("primary_keyword")] + (b.get("secondary_keywords") or []) if k and k.get("phrase")]
@@ -707,8 +784,11 @@ def build_seo(s, p) -> dict:
         chapters = merged if len(merged) >= 3 else []
         if chapters:
             lines += [_t(p.language, "Nội dung:", "Chapters:")] + [f"{_fmt_ts(c['t'])} {c['label']}" for c in chapters] + [""]
+    credits = image_credits(s, p)
     if p.sources:
         lines += [_t(p.language, "Nguồn:", "Sources:")] + [f"- {x.get('title') or x['url']}: {x['url']}" for x in p.sources] + [""]
+    if credits:
+        lines += [_t(p.language, "Hình ảnh: ", "Images: ") + ", ".join(credits), ""]
     if hashtags:
         lines.append(" ".join(hashtags))
     desc = "\n".join(lines).strip()[:5000]
@@ -1047,8 +1127,8 @@ def set_options(s: Session, ws_id: int, pid: int, opts: dict, actor: str) -> Pro
     allowed = {"burn_captions", "voice_provider", "synthetic_disclosure"}
     if set(opts) - allowed:
         raise ValidationFailed("Tuỳ chọn không hợp lệ", code="invalid_option")
-    if "voice_provider" in opts and opts["voice_provider"] not in ("auto", "manual", "espeak"):
-        raise ValidationFailed("voice_provider: auto | manual | espeak", code="invalid_option")
+    if "voice_provider" in opts and opts["voice_provider"] not in VOICE_PROVIDERS:
+        raise ValidationFailed("voice_provider: auto | manual | espeak | elevenlabs", code="invalid_option")
     p.options = {**(p.options or {}), **opts}
     keys = set()
     if "burn_captions" in opts:
@@ -1121,7 +1201,8 @@ def _classify(sub: str | None, path: Path) -> str | None:
 
 
 def import_file(s: Session, p: ProductionProject, src: Path, sub: str | None, *, origin: str = "imported_manual",
-                license: str | None = None, ai_generated: bool = False, note: str | None = None) -> ProductionAsset | None:
+                license: str | None = None, ai_generated: bool = False, note: str | None = None,
+                section_key: str | None = None, extra: dict | None = None) -> ProductionAsset | None:
     kind = _classify(sub, src)
     if kind is None:
         return None
@@ -1142,6 +1223,12 @@ def import_file(s: Session, p: ProductionProject, src: Path, sub: str | None, *,
     prov = {"original_filename": src.name, "imported_from": sub or "upload", "note": note}
     if m and p.script and 0 < pos <= len(p.script.get("sections", [])):
         prov["section_key"] = p.script["sections"][pos - 1]["key"]
+    keys = [x["key"] for x in (p.script or {}).get("sections", [])]
+    if section_key and section_key in keys:
+        prov["section_key"] = section_key
+        pos = keys.index(section_key) + 1
+    if extra:
+        prov.update(extra)
     if kind in ("voiceover", "thumbnail"):
         for old in assets(s, p, kind):
             old.active = False
@@ -1235,6 +1322,64 @@ def update_asset(s: Session, ws_id: int, aid: int, fields: dict, actor: str) -> 
     return a
 
 
+# ------------------------------------------------------------------------------------------- stock libraries
+def stock_search(s: Session, ws_id: int, pid: int, provider: str, q: str, kind: str, page: int) -> dict:
+    from app.integrations import stock_media
+    p = get_scoped(s, ProductionProject, pid, ws_id)
+    q = (q or "").strip()
+    if not q:
+        raise ValidationFailed("Nhập từ khoá tìm ảnh", code="empty_query")
+    orientation = "portrait" if p.format == SHORT else "landscape"
+    items = stock_media.get_provider(provider).search(q[:100], kind=kind, page=max(1, page), orientation=orientation)
+    used = {((a.provenance or {}).get("stock") or {}).get("key") for a in assets(s, p, ("image", "video_clip"))}
+    return {"provider": provider, "query": q, "kind": kind, "page": page,
+            "items": [{**i.public(), "already_used": f"{i.provider}:{i.id}" in used} for i in items],
+            "note": _t(p.language, "NASA tìm tốt nhất bằng tiếng Anh (vd. “black hole”, “moon surface”).",
+                       "NASA works best with English queries.") if provider == "nasa" else None}
+
+
+def stock_import(s: Session, ws_id: int, pid: int, provider: str, item_id: str, kind: str, section_key: str | None,
+                 actor: str) -> ProductionAsset:
+    import tempfile
+    from app.integrations import stock_media
+    p = get_scoped(s, ProductionProject, pid, ws_id)
+    item = stock_media.get_provider(provider).resolve(item_id, kind)     # re-resolved server-side by id
+    if not item.download_url:
+        raise ValidationFailed("Không có file tải về", code="no_download")
+    ext = ".mp4" if item.kind == "video" else (Path(item.download_url.split("?")[0]).suffix.lower() or ".jpg")
+    d = ensure_dirs(p)
+    tmpdir = Path(tempfile.mkdtemp(dir=d["base"]))
+    try:
+        f = stock_media.download(item.download_url, tmpdir / f"{provider}_{re.sub(r'[^A-Za-z0-9._-]', '_', item.id)[:80]}{ext}")
+        a = import_file(s, p, f, "visuals", origin="stock_library", license=item.license, section_key=section_key,
+                        extra={"stock": {"key": f"{item.provider}:{item.id}", "provider": item.provider, "id": item.id,
+                                         "title": item.title, "author": item.author, "source_url": item.source_url,
+                                         "downloaded_from": item.download_url, "warnings": item.warnings,
+                                         "imported_by": actor, "imported_at": _now().isoformat()}})
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+    if a is None:
+        raise Conflict("Ảnh/video này đã có trong dự án", code="duplicate")
+    _after_import(s, p, {a.kind}, actor)
+    s.commit()
+    advance(s, ws_id, pid, actor)
+    return a
+
+
+def on_voice_changed(s: Session, ws_id: int, actor: str) -> int:
+    """A new channel voice applies to projects still in production (never silently to submitted ones)."""
+    ids = []
+    for p in s.scalars(select(ProductionProject).where(ProductionProject.workspace_id == ws_id,
+                                                       ProductionProject.status.in_(("in_production", "waiting_manual", "qa_failed", "ready_for_approval")))):
+        if stage(p, "voiceover").status in ("done", "waiting_for_manual_action", "failed"):
+            invalidate(s, p, {"voiceover"}, "channel voice changed")
+            ids.append(p.id)
+    s.commit()
+    for pid in ids:
+        advance(s, ws_id, pid, actor)
+    return len(ids)
+
+
 def local_cards(s: Session, ws_id: int, pid: int, actor: str) -> ProductionProject:
     """Fill missing visuals with locally generated text cards (one per script section without a visual)."""
     p = get_scoped(s, ProductionProject, pid, ws_id)
@@ -1302,7 +1447,15 @@ def project_out(s: Session, p: ProductionProject) -> dict:
                                                  "version_number": pkg.current_version.version_number if pkg.current_version else None,
                                                  "content_hash": pkg.current_version.content_hash if pkg.current_version else None,
                                                  "target_channel_id": pkg.current_version.target_channel_id if pkg.current_version else None},
-            "tools": media.tool_status()}
+            "tools": media.tool_status(), "integrations": _integrations(s, p)}
+
+
+def _integrations(s: Session, p: ProductionProject) -> dict:
+    from app.integrations import elevenlabs
+    from app.services import secrets
+    v = ws_voice(s, p.workspace_id)
+    return {"elevenlabs": elevenlabs.configured(), "pexels": bool(secrets.get("pexels_api_key")), "nasa": True,
+            "voice": {"voice_id": v.get("voice_id"), "voice_name": v.get("voice_name"), "model_id": v.get("model_id")}}
 
 
 def scan_all_inboxes(s: Session) -> int:

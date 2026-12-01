@@ -146,3 +146,7 @@ Workspace 1 "Khoa Học Dễ Hiểu" (vi/VN), idea #142 "Bí ẩn phía sau hố
 - QA technical: 11/11 pass (−16.5 LUFS, −1.3 dBTP, 0 s black, sha256 intact); editorial 8 pass + human fact-check; rights 4 pass + human confirmation
 - package #5 v1 awaiting_approval, target UCmockAAAAAAAAAAAAAAAAAA (mock mapping until M6), synthetic disclosure on (local TTS)
 UI demo (demo-m5.mp4): idea #126 "Trái đất: điều bạn chưa biết" produced live in Production Studio → awaiting approval.
+
+## M5 addendum (Settings, ElevenLabs, NASA/Pexels) — 2026-12-01
+9 passed in 6.45s
+Full suite: 141 passed on SQLite and on PostgreSQL 16

@@ -63,6 +63,13 @@ class TaskIn(BaseModel):
     note: str | None = Field(default=None, max_length=2000)
 
 
+class StockImportIn(BaseModel):
+    provider: str = Field(pattern=r"^(nasa|pexels)$")
+    id: str = Field(min_length=1, max_length=160)
+    kind: str = Field(default="image", pattern=r"^(image|video)$")
+    section_key: str | None = Field(default=None, max_length=40)
+
+
 class AssetPatch(BaseModel):
     license: str | None = Field(default=None, max_length=200)
     ai_generated: bool | None = None
@@ -222,6 +229,20 @@ async def upload(workspace_id: int, pid: int, db: DB, actor: Actor, file: Upload
         for x in tmpdir.iterdir():
             x.unlink(missing_ok=True)
         tmpdir.rmdir()
+    return {"asset": pr.asset_out(a), "project": pr.project_out(db, get_scoped(db, ProductionProject, pid, workspace_id))}
+
+
+@router.get("/workspaces/{workspace_id}/production/{pid}/stock/search")
+def stock_search(workspace_id: int, pid: int, db: DB, provider: str = "nasa", q: str = "", kind: str = "image",
+                 page: int = 1) -> dict:
+    if provider not in ("nasa", "pexels") or kind not in ("image", "video"):
+        raise ValidationFailed("provider: nasa | pexels; kind: image | video", code="bad_query")
+    return pr.stock_search(db, workspace_id, pid, provider, q, kind, page)
+
+
+@router.post("/workspaces/{workspace_id}/production/{pid}/stock/import", dependencies=write)
+def stock_import(workspace_id: int, pid: int, body: StockImportIn, db: DB, actor: Actor) -> dict:
+    a = pr.stock_import(db, workspace_id, pid, body.provider, body.id, body.kind, body.section_key, actor)
     return {"asset": pr.asset_out(a), "project": pr.project_out(db, get_scoped(db, ProductionProject, pid, workspace_id))}
 
 

@@ -297,7 +297,8 @@ def get_youtube_data() -> YouTubeData:
     if _source is None:
         from app.config import get_settings
         s = get_settings()
-        key = s.youtube_api_key.get_secret_value() if s.youtube_api_key else ""
+        from app.services import secrets
+        key = (s.youtube_api_key.get_secret_value() if s.youtube_api_key else "") or secrets.get("youtube_api_key") or ""
         if s.youtube_data_provider == "real" or (s.youtube_data_provider == "auto" and key):
             _source = RealYouTubeData(key)
         else:

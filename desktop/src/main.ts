@@ -12,6 +12,7 @@ import Keywords from "./views/Keywords.vue";
 import Launch from "./views/Launch.vue";
 import Planner from "./views/Planner.vue";
 import Production from "./views/Production.vue";
+import Settings from "./views/Settings.vue";
 import "./style.css";
 
 const router = createRouter({
@@ -27,6 +28,7 @@ const router = createRouter({
     { path: "/launch", component: Launch },
     { path: "/planner", component: Planner },
     { path: "/production", component: Production },
+    { path: "/settings", component: Settings },
     { path: "/soon/:name", component: Placeholder, props: true },
   ],
 });

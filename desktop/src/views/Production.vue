@@ -23,6 +23,7 @@ interface Project extends Summary {
   stages: Stage[]; tasks: Task[]; assets: Asset[]; qa: Record<string, Qa | null>; inbox_path: string;
   package: { id: number; state: string; version_number: number | null; content_hash: string | null; target_channel_id: string | null } | null;
   tools: { ffmpeg: boolean; ffprobe: boolean; espeak: boolean };
+  integrations: { elevenlabs: boolean; pexels: boolean; nasa: boolean; voice: { voice_id: string | null; voice_name: string | null; model_id: string | null } };
 }
 
 const route = useRoute(); const router = useRouter();
@@ -93,6 +94,28 @@ async function onUpload(slot: string, e: Event) {
   }
   (e.target as HTMLInputElement).value = "";
 }
+interface StockItem { provider: string; id: string; kind: string; title: string; thumb_url: string | null; source_url: string; author: string | null; license: string; width: number | null; height: number | null; duration: number | null; warnings: string[]; already_used: boolean }
+const stockOpen = ref(false);
+const stk = ref({ provider: "nasa", q: "", kind: "image", section: "", items: [] as StockItem[], note: "" as string | null, page: 1 });
+const sectionsWithVisual = computed(() => new Set(active(["image", "video_clip"]).map((a) => a.provenance.section_key)));
+function openStock() {
+  stockOpen.value = true;
+  const missing = p.value?.script?.sections?.find((x) => !sectionsWithVisual.value.has(x.key));
+  stk.value.section = missing?.key ?? p.value?.script?.sections?.[0]?.key ?? "";
+}
+const searchStock = (page = 1) => act("stk", async () => {
+  const r = await api.get<{ items: StockItem[]; note: string | null }>(`${base.value}/stock/search?provider=${stk.value.provider}&kind=${stk.value.kind}&page=${page}&q=${encodeURIComponent(stk.value.q)}`);
+  stk.value.items = r.items; stk.value.note = r.note; stk.value.page = page;
+});
+const useStock = (it: StockItem) => act(`imp${it.id}`, async () => {
+  const r = await api.post<{ project: Project }>(`${base.value}/stock/import`, { provider: it.provider, id: it.id, kind: it.kind, section_key: stk.value.section || null });
+  it.already_used = true;
+  const label = r.project.script.sections.find((x) => x.key === stk.value.section)?.label;
+  info.value = `Đã thêm “${it.title}” cho phần ${label ?? ""}.`;
+  const next = r.project.script.sections.find((x) => !r.project.assets.some((a) => a.active && ["image", "video_clip"].includes(a.kind) && a.provenance.section_key === x.key));
+  if (next) stk.value.section = next.key;
+  return r.project;
+});
 const copy = async (t: string) => { try { await navigator.clipboard.writeText(t); info.value = "Đã sao chép."; } catch { /* blocked */ } };
 
 const fileUrl = (a: Asset) => `${API_BASE}/api/workspaces/${wsId.value}/production-assets/${a.id}/file?v=${a.sha256.slice(0, 8)}`;
@@ -105,7 +128,7 @@ const words = (t: string) => t.trim() ? t.trim().split(/\s+/).length : 0;
 const hasPh = (t: string) => /\[(VIẾT|WRITE)[^\]]*\]/.test(t);
 const SST: Record<string, [string, string]> = { pending: ["chờ", ""], waiting_for_manual_action: ["cần bạn", "warn"], done: ["xong", "ok"], skipped: ["bỏ qua", ""], failed: ["lỗi", "bad"] };
 const PST: Record<string, [string, string]> = { in_production: ["Đang sản xuất", ""], waiting_manual: ["Chờ bạn làm", "warn"], qa_failed: ["QA chưa đạt", "bad"], ready_for_approval: ["Sẵn sàng gửi duyệt", "ok"], submitted: ["Đã vào hàng chờ duyệt", "ok"], cancelled: ["Đã huỷ", ""] };
-const ORIGIN: Record<string, string> = { generated_local: "tạo trên máy", imported_manual: "bạn nhập", ai_tool_manual: "công cụ AI (bạn nhập)", user_recorded: "bạn thu", local_tts: "giọng máy cục bộ" };
+const ORIGIN: Record<string, string> = { generated_local: "tạo trên máy", imported_manual: "bạn nhập", ai_tool_manual: "công cụ AI (bạn nhập)", user_recorded: "bạn thu", local_tts: "giọng máy cục bộ", ai_tts: "ElevenLabs", stock_library: "thư viện ảnh" };
 const KIND: Record<string, string> = { voiceover: "Giọng đọc", image: "Hình", video_clip: "Clip", music: "Nhạc", sfx: "Hiệu ứng", render: "Video dựng", subtitle: "Phụ đề", thumbnail: "Thumbnail" };
 const QAK: Record<string, string> = { qa_technical: "QA kỹ thuật", qa_editorial: "QA nội dung", qa_rights: "QA bản quyền & chính sách" };
 const CST: Record<string, string> = { pass: "ok", warn: "warn", fail: "bad", pending: "" };
@@ -185,6 +208,7 @@ const ts = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).pa
               <input type="file" :multiple="t.stage_key === 'visuals'" :accept="t.stage_key === 'visuals' ? 'image/*,video/*' : 'audio/*'" @change="onUpload(t.stage_key, $event)" hidden />
               <span class="btn">{{ busy.startsWith("up") ? "Đang tải…" : "Tải file lên" }}</span></label>
             <button v-if="t.expected.drop_folder" :disabled="!!busy" @click="scan">Quét thư mục inbox</button>
+            <button v-if="t.stage_key === 'visuals'" class="primary" :disabled="!!busy" @click="openStock">Tìm ảnh thật (NASA / Pexels)</button>
             <button v-if="t.stage_key === 'visuals'" :disabled="!!busy" @click="cards">{{ busy === "cards" ? "Đang tạo…" : "Tạo thẻ chữ tạm (bản nháp)" }}</button>
             <button v-if="t.expected.kind === 'confirmation'" class="primary" :disabled="!!busy" @click="confirm(t.expected.key)">Tôi xác nhận</button>
             <button v-if="t.expected.optional" :disabled="!!busy" @click="skipTask(t)">Bỏ qua bước này</button>
@@ -193,6 +217,36 @@ const ts = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).pa
           <div v-if="t.expected.min_count" class="tiny muted">Cần ít nhất {{ t.expected.min_count }} {{ t.expected.kind === "sources" ? "nguồn" : "file" }}.</div>
         </div>
       </template>
+
+      <div v-if="stockOpen && (tab === 'tasks' || tab === 'assets')" class="card stock">
+        <div class="row" style="justify-content:space-between"><h2 style="margin:0">Ảnh / video thật</h2><button class="mini" @click="stockOpen = false">Đóng</button></div>
+        <div class="row" style="margin-top:8px">
+          <button :class="{ on: stk.provider === 'nasa' }" @click="stk.provider = 'nasa'; stk.kind = 'image'">Thư viện NASA</button>
+          <button :class="{ on: stk.provider === 'pexels' }" :disabled="!p.integrations.pexels" :title="p.integrations.pexels ? '' : 'Thêm Pexels API key trong Cài đặt'" @click="stk.provider = 'pexels'">Pexels{{ p.integrations.pexels ? "" : " (cần key)" }}</button>
+          <select v-if="stk.provider === 'pexels'" v-model="stk.kind" style="width:auto"><option value="image">Ảnh</option><option value="video">Video</option></select>
+          <input v-model="stk.q" placeholder="Từ khoá, vd. black hole" style="flex:1;min-width:180px" @keyup.enter="searchStock(1)" />
+          <button class="primary" :disabled="!stk.q || !!busy" @click="searchStock(1)">{{ busy === "stk" ? "Đang tìm…" : "Tìm" }}</button>
+        </div>
+        <div class="row" style="margin-top:8px"><span class="small muted">Dùng cho phần:</span>
+          <select v-model="stk.section" style="width:auto">
+            <option v-for="x in p.script?.sections ?? []" :key="x.key" :value="x.key">{{ x.label }}{{ sectionsWithVisual.has(x.key) ? " ✓" : "" }}</option>
+          </select>
+          <span v-if="stk.note" class="tiny muted">{{ stk.note }}</span>
+        </div>
+        <div class="sgrid">
+          <div v-for="it in stk.items" :key="it.provider + it.id" class="si" :class="{ used: it.already_used }">
+            <img v-if="it.thumb_url" :src="it.thumb_url" loading="lazy" />
+            <div class="tiny"><b>{{ it.title }}</b></div>
+            <div class="tiny muted">{{ it.author }}<template v-if="it.width"> · {{ it.width }}×{{ it.height }}</template><template v-if="it.duration"> · {{ it.duration }}s</template> · <a :href="it.source_url" target="_blank">nguồn</a></div>
+            <div v-for="w in it.warnings" :key="w" class="tiny badT">⚠ {{ w }}</div>
+            <button class="mini" :disabled="!!busy || it.already_used" @click="useStock(it)">{{ it.already_used ? "Đã dùng" : busy === `imp${it.id}` ? "Đang tải…" : "Dùng ảnh này" }}</button>
+          </div>
+        </div>
+        <div v-if="stk.items.length" class="row" style="justify-content:center;margin-top:8px">
+          <button class="mini" :disabled="stk.page <= 1 || !!busy" @click="searchStock(stk.page - 1)">‹ Trước</button><span class="tiny muted">trang {{ stk.page }}</span>
+          <button class="mini" :disabled="!!busy" @click="searchStock(stk.page + 1)">Sau ›</button></div>
+        <div class="tiny muted" style="margin-top:6px">Giấy phép và tác giả được lưu cùng từng file và tự ghi vào phần mô tả video.</div>
+      </div>
 
       <!-- SCRIPT -->
       <template v-if="tab === 'script'">
@@ -230,6 +284,7 @@ const ts = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).pa
         <div class="card row">
           <span class="small muted">Thư mục thả file:</span><span class="mono tiny">{{ p.inbox_path }}</span>
           <button :disabled="!!busy" @click="scan">Quét inbox</button>
+          <button class="primary" :disabled="!!busy || !p.shotlist.length" @click="openStock">Tìm ảnh thật</button>
           <label class="up"><input type="file" multiple accept="image/*,video/*" @change="onUpload('visuals', $event)" hidden /><span class="btn">+ Hình/clip</span></label>
           <label class="up"><input type="file" accept="audio/*" @change="onUpload('voiceover', $event)" hidden /><span class="btn">+ Giọng đọc</span></label>
           <label class="up"><input type="file" accept="audio/*" @change="onUpload('music', $event)" hidden /><span class="btn">+ Nhạc</span></label>
@@ -242,7 +297,8 @@ const ts = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).pa
               <tr v-for="a in p.assets" :key="a.id" :class="{ off: !a.active }">
                 <td><img v-if="a.kind === 'image' || a.kind === 'thumbnail'" :src="fileUrl(a)" class="th" /></td>
                 <td class="small"><b>{{ a.provenance.original_filename ?? a.filename }}</b><div class="tiny muted mono">sha256 {{ a.sha256.slice(0, 12) }}…</div>
-                  <div v-if="a.provenance.section_key" class="tiny muted">phần: {{ a.provenance.section_key }}</div></td>
+                  <div v-if="a.provenance.section_key" class="tiny muted">phần: {{ a.provenance.section_key }}</div>
+                  <div v-if="a.provenance.stock" class="tiny muted">{{ a.provenance.stock.author }} · <a :href="a.provenance.stock.source_url" target="_blank">{{ a.provenance.stock.provider }}</a></div></td>
                 <td class="small">{{ KIND[a.kind] ?? a.kind }}<div class="tiny muted">{{ ORIGIN[a.origin] ?? a.origin }}<template v-if="a.ai_generated"> · <b>AI/tổng hợp</b></template><template v-if="a.provenance.placeholder"> · bản tạm</template></div></td>
                 <td class="tiny muted">{{ a.width ? `${a.width}×${a.height}` : "" }} {{ a.duration_seconds ? `${a.duration_seconds.toFixed(1)}s` : "" }} · {{ mb(a.size_bytes) }}</td>
                 <td><input :value="a.license ?? ''" placeholder="chưa ghi" class="lic" @change="patchAsset(a, { license: ($event.target as HTMLInputElement).value })" /></td>
@@ -270,10 +326,11 @@ const ts = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).pa
           <label class="up" style="margin-top:8px"><input type="file" accept="image/*" @change="onUpload('thumbnail', $event)" hidden /><span class="btn">Dùng thumbnail của bạn</span></label>
           <h2 style="margin-top:16px">Giọng đọc</h2>
           <audio v-if="voice" :src="fileUrl(voice)" controls style="width:100%"></audio>
-          <div v-if="voice" class="tiny muted">{{ ORIGIN[voice.origin] }}<template v-if="voice.origin === 'local_tts'"> · giọng máy để căn thời gian, nên thay bằng giọng thật trước khi đăng</template></div>
+          <div v-if="voice" class="tiny muted">{{ ORIGIN[voice.origin] }}<template v-if="voice.origin === 'ai_tts'"> · {{ voice.provenance.voice_name }} · {{ voice.provenance.characters_billed }} ký tự tính phí lần này</template><template v-if="voice.origin === 'local_tts'"> · giọng máy để căn thời gian, nên thay bằng giọng thật trước khi đăng</template></div>
           <div class="row" style="margin-top:6px"><span class="tiny muted">Nguồn giọng:</span>
             <select :value="p.options.voice_provider ?? 'auto'" style="width:auto" @change="setOpt({ voice_provider: ($event.target as HTMLSelectElement).value })">
-              <option value="auto">Tự động (giọng máy nếu có)</option><option value="manual">Tôi tự thu / nhập</option></select></div>
+              <option value="auto">Tự động (ElevenLabs nếu đã chọn giọng, không thì giọng máy)</option><option value="elevenlabs">ElevenLabs</option><option value="espeak">Giọng máy (nháp)</option><option value="manual">Tôi tự thu / nhập</option></select></div>
+          <div class="tiny muted" style="margin-top:4px">Giọng ElevenLabs của kênh: <b>{{ p.integrations.voice.voice_name ?? "chưa chọn" }}</b> · <router-link to="/settings">đổi trong Cài đặt</router-link></div>
         </div>
       </div>
 
@@ -349,6 +406,11 @@ tr.off { opacity: .45; }
 .v169 { width: 100%; aspect-ratio: 16/9; background: #000; border-radius: 8px; }
 .tb { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 8px; }
 .cbl { display: flex; align-items: center; margin-top: 8px; color: var(--text); }
+.sgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-top: 10px; }
+.si { border: 1px solid var(--line); border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 3px; }
+.si img { width: 100%; aspect-ratio: 16/10; object-fit: cover; border-radius: 5px; background: var(--surface-2); }
+.si.used { opacity: .5; }
+.si button { margin-top: auto; }
 .qa { grid-template-columns: repeat(3, 1fr); align-items: start; }
 .ck { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; border-bottom: 1px dashed var(--line); }
 .ck .pill { min-width: 64px; justify-content: center; }

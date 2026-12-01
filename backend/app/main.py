@@ -12,6 +12,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.api.keyword_routes import router as keyword_router
 from app.api.launch_routes import router as launch_router
 from app.api.production_routes import router as production_router
+from app.api.settings_routes import router as settings_router
 from app.api.research_routes import router as research_router
 from app.api.routes import router
 from app.config import get_settings
@@ -87,6 +88,7 @@ def create_app() -> FastAPI:
     app.include_router(keyword_router)
     app.include_router(launch_router)
     app.include_router(production_router)
+    app.include_router(settings_router)
     return app
 
 

@@ -70,7 +70,7 @@ class Settings(BaseSettings):
     ffmpeg_path: str = "ffmpeg"             # bundled with the Windows installer in M8
     ffprobe_path: str = "ffprobe"
     # Voice-over: manual (task card) | espeak (local draft TTS, for timing only) | auto (espeak if installed)
-    voice_provider: str = Field(default="auto", pattern=r"^(auto|manual|espeak)$")
+    voice_provider: str = Field(default="auto", pattern=r"^(auto|manual|espeak|elevenlabs)$")
     espeak_path: str = "espeak-ng"
     inbox_scan_seconds: int = 60
 

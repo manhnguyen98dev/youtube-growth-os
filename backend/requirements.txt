@@ -9,3 +9,4 @@ pydantic-settings==2.16.3
 httpx==0.29.0
 APScheduler==3.11.3
 python-multipart==0.0.34
+keyring==25.7.0

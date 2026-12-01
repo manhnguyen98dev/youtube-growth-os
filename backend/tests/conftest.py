@@ -28,6 +28,10 @@ def db_url(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCAL_API_TOKEN", TOKEN)
     monkeypatch.setenv("LOG_DIR", str(tmp_path / "logs"))
     monkeypatch.setenv("MEDIA_DIR", str(tmp_path / "media"))
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    # real credentials from the developer's environment must never reach the automated suite
+    for var in ("ELEVENLABS_API_KEY", "PEXELS_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY", "TELEGRAM_BOT_TOKEN"):
+        monkeypatch.delenv(var, raising=False)
     # Never touch the real YouTube API or start background jobs from the automated suite.
     monkeypatch.setenv("YOUTUBE_DATA_PROVIDER", "mock")
     monkeypatch.setenv("SCHEDULER_ENABLED", "false")

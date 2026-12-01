@@ -271,8 +271,12 @@ def assemble(out: Path, segments: list[Segment], voice: Path | None, music: Path
             args += ["-stream_loop", "-1", "-t", f"{sg.duration:.3f}", "-i", str(sg.path)]
         else:
             args += ["-loop", "1", "-t", f"{sg.duration:.3f}", "-i", str(sg.path)]
-        fl.append(f"[{i}:v]scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black,"
-                  f"setsar=1,fps=30,format=yuv420p,trim=duration={sg.duration:.3f},setpts=PTS-STARTPTS[v{i}]")
+        # fit inside the frame over a blurred, darkened fill of the same picture (no black bars, no cropping)
+        fl.append(f"[{i}:v]fps=30,trim=duration={sg.duration:.3f},setpts=PTS-STARTPTS,split[b{i}][f{i}];"
+                  f"[b{i}]scale={w // 8}:{h // 8}:force_original_aspect_ratio=increase,crop={w // 8}:{h // 8},boxblur=4:2,"
+                  f"scale={w}:{h},eq=brightness=-0.12[bg{i}];"
+                  f"[f{i}]scale={w}:{h}:force_original_aspect_ratio=decrease[fg{i}];"
+                  f"[bg{i}][fg{i}]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p[v{i}]")
     n = len(segments)
     fl.append("".join(f"[v{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=0[vc]")
     vlabel = "vc"
