@@ -34,7 +34,8 @@ Real run (demo DB, workspace "Khoa Học Dễ Hiểu"): Short "Bí ẩn phía sa
 | Render: pictures with another aspect ratio are fitted over a blurred fill (no black bars, no cropping) | demo |
 
 Real run: Short "Mặt trời hoạt động thế nào?" with 4 real NASA SDO images → `video-mau-mat-troi-anh-nasa.mp4` (demo `demo-m5b.mp4`). 141 tests pass on SQLite and PostgreSQL 16.
-**Not yet tested with real credentials:** ElevenLabs and Pexels (keys were not visible to the cloud session that built this; they will be verified in the next session). Nothing claims they work until then.
+**ElevenLabs verified with the user's real key (2026-12-01):** key test (Creator plan), 28 voices listed incl. Vietnamese professional voices, channel voice "Minh Sơn – Thuyết minh & Review" set → Short "Mặt trời" re-voiced (289 characters, eleven_multilingual_v2, 18.0 s, −16.5 LUFS) and re-rendered in 15 s → `video-mau-mat-troi-elevenlabs.mp4`.
+**Pexels not yet tested:** no PEXELS_API_KEY in the cloud session and api.pexels.com blocked by the network policy.
 
 ### M5 known limitations
 - No AI key: the script is a skeleton the user writes; facts are not checked automatically (the user confirms).
