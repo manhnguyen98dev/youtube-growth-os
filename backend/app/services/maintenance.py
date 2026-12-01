@@ -69,8 +69,12 @@ def backup_now(now: datetime | None = None) -> dict:
     d.mkdir(parents=True, exist_ok=True)
     stamp = (now or datetime.now(UTC)).strftime("%Y%m%d-%H%M%S")
     dst = d / f"growth_os-{stamp}.db"
-    with sqlite3.connect(src) as a, sqlite3.connect(dst) as b:
+    a, b = sqlite3.connect(src), sqlite3.connect(dst)
+    try:
         a.backup(b)
+    finally:                      # `with sqlite3.connect()` does not close; Windows then refuses to delete old copies
+        b.close()
+        a.close()
     old = sorted(d.glob("growth_os-*.db"))[:-KEEP_BACKUPS]
     for p in old:
         p.unlink(missing_ok=True)
