@@ -75,4 +75,6 @@ export interface Approval {
   version: Version; is_current_version: boolean;
 }
 export interface EventRow { id: number; package_id: number; event_type: string; from_state: string | null; to_state: string | null; actor: string; note: string | null; payload: Record<string, unknown>; created_at: string }
-export interface MockAccount { subject: string; label: string; is_mock: boolean; channels: { channel_id: string; title: string }[] }
+export interface MockAccount { subject: string; label: string; is_mock: boolean; channels: { channel_id: string; title: string }[]; error?: string | null }
+export interface PubJob { id: number; package_id: number; version_id: number; action: string; youtube_video_id: string | null; readback_privacy_status: string | null; status: string; is_mock: boolean; error: string | null; created_at: string }
+export interface DeviceFlow { flow_id: string; user_code: string; verification_url: string; expires_in: number; status: string; error: string | null; email: string | null }

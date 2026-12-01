@@ -10,10 +10,14 @@ from sqlalchemy.orm import Session
 from app.api import schemas as sc
 from app.api.deps import current_actor, get_session, get_youtube_gateway, require_local_token
 from app.config import get_settings
-from app.errors import Conflict, NotFound
+from app.errors import AppError, Conflict, NotFound
+from app.integrations import google_oauth
 from app.integrations.youtube import MOCK_ACCOUNTS, YouTubeGateway
 from app.models import (
     ApprovalEvent,
+    AuthorizationStatus,
+    ChannelAuthorization,
+    YouTubeAccount,
     ApprovalRequest,
     ApprovalStatus,
     PackageState,
@@ -22,7 +26,7 @@ from app.models import (
     Workspace,
     WorkspaceSetting,
 )
-from app.services import channels, packages, publisher, scheduler, system
+from app.services import channels, packages, publisher, scheduler, secrets, system
 from app.services.scope import active_authorization, get_scoped, get_workspace
 
 DB = Annotated[Session, Depends(get_session)]
@@ -97,13 +101,65 @@ def put_ws_settings(workspace_id: int, body: dict, db: DB) -> dict:
 
 # ------------------------------------------------------------------ YouTube connection
 @router.get("/integrations/youtube/accounts")
-def youtube_accounts(gw: GW) -> list[dict]:
+def youtube_accounts(db: DB, gw: GW) -> list[dict]:
     """Accounts the user has authorized. In mock mode these are fixtures, clearly labelled."""
     if not gw.is_mock:
-        return []
+        out = []
+        for acct in db.scalars(select(YouTubeAccount).where(YouTubeAccount.provider == "google").order_by(YouTubeAccount.id)):
+            if not secrets.get_token(f"google:{acct.google_subject}"):
+                continue
+            item = {"subject": acct.google_subject, "label": acct.display_label, "is_mock": False, "channels": [], "error": None}
+            try:
+                info = gw.get_account(acct.google_subject)
+                item["channels"] = [{"channel_id": c.channel_id, "title": c.title} for c in info.channels]
+            except AppError as e:
+                item["error"] = e.message
+            publisher._ledger(db, gw, None)
+            out.append(item)
+        db.commit()
+        return out
     return [{"subject": a.subject, "label": a.label, "is_mock": True,
              "channels": [{"channel_id": c.channel_id, "title": c.title} for c in a.channels]}
             for a in MOCK_ACCOUNTS.values()]
+
+
+@router.get("/integrations/youtube/oauth/status")
+def oauth_status(gw: GW) -> dict:
+    return {"mode": "mock" if gw.is_mock else "google", "client_configured": google_oauth.configured()}
+
+
+@router.post("/integrations/youtube/oauth/device", dependencies=write)
+def oauth_device_start() -> dict:
+    return google_oauth.start_device_flow().public()
+
+
+@router.get("/integrations/youtube/oauth/device/{flow_id}")
+def oauth_device_poll(flow_id: str, db: DB) -> dict:
+    f = google_oauth.poll(flow_id)
+    if f.status == "connected" and not f.extra.get("saved"):
+        acct = db.scalar(select(YouTubeAccount).where(YouTubeAccount.provider == "google",
+                                                      YouTubeAccount.google_subject == f.subject))
+        label = f.email or "Tài khoản Google"
+        if acct is None:
+            db.add(YouTubeAccount(provider="google", google_subject=f.subject, display_label=label, is_mock=False,
+                                  token_ref=f"os-credential-store:{secrets.SERVICE}/token:google:{f.subject}"))
+        else:
+            acct.display_label = label
+        db.commit()
+        f.extra["saved"] = True
+    return f.public()
+
+
+@router.delete("/integrations/youtube/accounts/{subject}", status_code=204, dependencies=write)
+def forget_account(subject: str, db: DB) -> None:
+    acct = db.scalar(select(YouTubeAccount).where(YouTubeAccount.provider == "google", YouTubeAccount.google_subject == subject))
+    if acct is None:
+        raise NotFound("Không có tài khoản này")
+    used = db.scalar(select(ChannelAuthorization).where(ChannelAuthorization.youtube_account_id == acct.id,
+                                                        ChannelAuthorization.status == AuthorizationStatus.active))
+    if used is not None:
+        raise Conflict("Tài khoản đang gắn với một kênh. Ngắt kết nối kênh trước.", code="account_in_use")
+    google_oauth.forget(subject)
 
 
 @router.post("/workspaces/{workspace_id}/connect-youtube", response_model=sc.ChannelAuthOut, dependencies=write)
@@ -244,6 +300,19 @@ def upload_private_by_package(workspace_id: int, package_id: int, db: DB, gw: GW
     return publisher.upload_private(db, gw, workspace_id=workspace_id, package_id=package_id, actor=actor)
 
 
+@router.get("/workspaces/{workspace_id}/publishing-jobs", response_model=list[sc.PublishingJobOut])
+def publishing_jobs(workspace_id: int, db: DB, limit: int = Query(100, le=500)):
+    get_workspace(db, workspace_id)
+    return db.scalars(select(PublishingJob).where(PublishingJob.workspace_id == workspace_id)
+                      .order_by(PublishingJob.id.desc()).limit(limit)).all()
+
+
+@router.get("/workspaces/{workspace_id}/packages/{package_id}/upload-progress")
+def upload_progress(workspace_id: int, package_id: int, db: DB) -> dict:
+    get_scoped(db, VideoPackage, package_id, workspace_id)
+    return publisher.PROGRESS.get(package_id) or {"phase": "idle"}
+
+
 @router.post("/publishing/{package_id}/schedule", response_model=sc.PublishingJobOut, dependencies=write)
 def schedule(package_id: int, body: sc.ScopedIn, db: DB, gw: GW, actor: Actor):
     return publisher.schedule_or_publish(db, gw, workspace_id=body.workspace_id, package_id=package_id, actor=actor)
@@ -290,7 +359,7 @@ def system_status(db: DB, gw: GW) -> dict:
         "database": "postgresql" if s.database_url.startswith("postgresql") else "sqlite",
         "providers": {
             "youtube": {"mode": "mock" if gw.is_mock else "google",
-                        "oauth_client": cfg(s.google_oauth_client_id), "verified_real": False},
+                        "oauth_client": cfg(google_oauth.configured()), "verified_real": False},
             "claude": cfg(s.anthropic_api_key), "gemini": cfg(s.gemini_api_key),
             "telegram": cfg(s.telegram_bot_token and s.telegram_chat_id),
             "vidiq": cfg(s.vidiq_api_key), "elevenlabs": cfg(s.elevenlabs_api_key),

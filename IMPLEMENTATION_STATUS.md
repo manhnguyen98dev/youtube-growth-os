@@ -189,3 +189,14 @@ Actual output: `docs/test-results-m1.txt` — 40 passed on SQLite, 40 passed on 
 - Cả kịch bản đọc trong một request `/with-timestamps`; mốc thời gian từng đoạn lấy từ alignment theo ký tự (chính xác). Cache theo (giọng, model, ngôn ngữ, văn bản).
 - Kênh có thể để "Tự chọn model tốt nhất" (mặc định) hoặc chọn model cụ thể; model không hỗ trợ ngôn ngữ sẽ tự đổi và ghi `model_requested` vào provenance.
 - Đã kiểm tra thật: dự án 4, giọng Minh Sơn, eleven_v4, 130 ký tự, 1 request.
+
+## Milestone 6 — Approval and publishing (in progress, 2026-12-01)
+| Done | Test |
+|---|---|
+| Google OAuth device flow ("TVs and Limited Input devices" client): app shows a code, user enters it at google.com/device; scope `youtube` + `openid email`; refresh token stored in the OS credential store under `token:google:<sub>`, never returned or written to the DB | `test_device_flow_stores_refresh_token_never_returns_it` |
+| Real `GoogleYouTubeGateway`: channels.list mine, resumable upload (8 MB chunks, resume from `Range` after a broken chunk, 5 retries), private + `containsSyntheticMedia` + language/category, thumbnails.set (failure = warning), videos.list read-back, videos.update status carrying over all mutable fields | `test_connect_real_channel_upload_private_resume_and_schedule` (fake YouTube server via httpx.MockTransport) |
+| Publisher: channel of a mock mapping can never be used with the real gateway; read-back channel/privacy/upload status checked; unaudited-project lock to private reported in plain words; all calls written to the quota ledger (insert 1600, update 50, thumbnail 50) | `test_readback_on_other_channel_fails`, `test_unaudited_project_keeps_video_private`, `test_mock_mapping_cannot_be_used_with_real_gateway` |
+| UI: Workspace page connects a Google account with the device code, upload progress bar, job results with YouTube Studio link | vue-tsc |
+
+Not yet verified with the user's real OAuth client (needs `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET`).
+Known limit: Google keeps videos uploaded through an unaudited API project private; public/scheduled release needs the YouTube API audit.

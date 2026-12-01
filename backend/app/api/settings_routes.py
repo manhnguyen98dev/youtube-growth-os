@@ -71,6 +71,12 @@ def test_secret(name: str) -> dict:
             r = httpx.get("https://www.googleapis.com/youtube/v3/i18nRegions", params={"part": "snippet", "hl": "vi", "key": key}, timeout=20)
             ok = r.status_code == 200
             return {"name": name, "ok": ok, "message": "YouTube Data API trả lời bình thường (1 đơn vị quota)" if ok else f"YouTube lỗi {r.status_code}"}
+        if name.startswith("google_oauth"):
+            from app.integrations import google_oauth
+            if not google_oauth.configured():
+                return {"name": name, "ok": None, "message": "Cần nhập cả Client ID và Client Secret."}
+            google_oauth.start_device_flow()
+            return {"name": name, "ok": True, "message": "Client hợp lệ: Google cấp được mã kết nối. Vào trang kênh để kết nối tài khoản."}
         if name == "gemini_api_key":
             r = httpx.get("https://generativelanguage.googleapis.com/v1beta/models", headers={"x-goog-api-key": key}, timeout=20)
             ok = r.status_code == 200

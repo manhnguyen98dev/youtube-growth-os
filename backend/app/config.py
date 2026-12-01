@@ -40,7 +40,8 @@ class Settings(BaseSettings):
     ]
 
     # YouTube: "mock" works with no credentials. "google" needs OAuth client (not yet verified).
-    youtube_provider: str = "mock"
+    # YouTube publishing: auto = real Google OAuth when a client id/secret is configured, else mock fixtures.
+    youtube_provider: str = "auto"
     youtube_api_key: SecretStr | None = None
     # Public-data research (Milestone 2): auto = real API when YOUTUBE_API_KEY is set, else mock.
     youtube_data_provider: str = Field(default="auto", pattern=r"^(auto|real|mock)$")
