@@ -24,8 +24,8 @@ async function act(label: string, fn: () => Promise<unknown>) {
   try { await fn(); } catch (e) { err.value = (e as Error).message; } finally { busy.value = ""; }
 }
 const refresh = () => act("r", async () => {
-  const r = await api.post<Out & { refresh: { videos: number; quota_units: number } }>(`/api/workspaces/${wsId.value}/learning/refresh`);
-  data.value = r; info.value = `Đã cập nhật ${r.refresh.videos} video (${r.refresh.quota_units} quota).`;
+  const r = await api.post<Out & { refresh: { videos: number; quota_units: number; note?: string | null } }>(`/api/workspaces/${wsId.value}/learning/refresh`);
+  data.value = r; info.value = r.refresh.note ?? `Đã cập nhật ${r.refresh.videos} video (${r.refresh.quota_units} quota).`;
 });
 const importCsv = () => act("c", async () => {
   const f = fileEl.value?.files?.[0]; if (!f) return;

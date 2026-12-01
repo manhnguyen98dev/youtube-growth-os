@@ -238,7 +238,14 @@ def _own_videos(s: Session, src: YouTubeData, guard: QuotaGuard, ch: YtChannel, 
     from app.services import research
     if not ch.uploads_playlist_id:
         return []
-    ids = guard.call("playlistItems.list", lambda: src.playlist_video_ids(ch.uploads_playlist_id, limit))
+    from app.integrations.youtube_data import YouTubeApiError
+    try:
+        ids = guard.call("playlistItems.list", lambda: src.playlist_video_ids(ch.uploads_playlist_id, limit))
+    except YouTubeApiError as e:
+        # YouTube answers 404 playlistNotFound for a channel with no public uploads yet
+        if (e.details or {}).get("reason") == "playlistNotFound":
+            return []
+        raise
     out = []
     for i in range(0, len(ids), 50):
         for item in guard.call("videos.list", lambda b=ids[i:i + 50]: src.list_videos(b)):
@@ -547,7 +554,9 @@ def refresh_own_stats(s: Session, src: YouTubeData, ws_id: int) -> dict:
     vids = _own_videos(s, src, guard, ch)
     s.commit()
     res = compute_learnings(s, ws_id)
-    return {"channel": ch.title, "videos": len(vids), "quota_units": guard.units_used, "learnings": res}
+    note = None if vids else ("Kênh chưa có video công khai nào, nên chưa có số liệu để học. Video riêng tư không đọc được "
+                              "qua YouTube Data API; khi có video công khai, app tự cập nhật mỗi ngày.")
+    return {"channel": ch.title, "videos": len(vids), "quota_units": guard.units_used, "learnings": res, "note": note}
 
 
 def _latest_snap(s: Session, vid: int) -> VideoSnapshot | None:

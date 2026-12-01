@@ -167,3 +167,19 @@ def test_learning_signals_reorder_schedule(session, client, two_workspaces):
     production.schedule_ideas(session, b)
     ideas = {i.pillar: i.planned_for for i in session.query(ContentIdea).filter_by(workspace_id=b)}
     assert ideas["Strong"] < ideas["Weak"]
+
+
+def test_channel_without_public_videos_is_not_an_error(client, two_workspaces):
+    from app.integrations.youtube_data import YouTubeApiError
+
+    class NoPublic(OwnChannel):
+        def playlist_video_ids(self, pl, n):          # what YouTube answers for a channel with only private uploads
+            raise YouTubeApiError("YouTube /playlistItems failed: HTTP 404 playlistNotFound",
+                                  details={"status": 404, "reason": "playlistNotFound"})
+    _, b = two_workspaces
+    set_youtube_data(NoPublic())
+    r = client.post(f"/api/workspaces/{b}/learning/refresh")
+    assert r.status_code == 200, r.text
+    assert r.json()["refresh"]["videos"] == 0 and "chưa có video công khai" in r.json()["refresh"]["note"]
+    run = client.post(f"/api/workspaces/{b}/audience/collect", json={"scope": "own"}).json()["run"]
+    assert run["status"] == "succeeded" and run["comments"] == 0

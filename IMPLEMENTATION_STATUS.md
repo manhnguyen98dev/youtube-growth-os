@@ -210,7 +210,7 @@ Known limit: Google keeps videos uploaded through an unaudited API project priva
 | Reply assistant is draft-only: templates with `[ ... ]` placeholders, approval needs a human actor and no placeholders, nothing is ever posted (the `youtube.force-ssl` scope is not requested) | same |
 | Learning: own video stats (public API), Studio CSV import (en/vi column names) for CTR/retention, per-pillar/template comparison with confidence (≥3 videos, ≥2 per group); only medium/high confidence feeds the planner and template choice | same |
 
-**Verified for real:** 289 real competitor comments read for "History in 60 Seconds" (8 quota units). Own-channel learning for "Mạnh Hoàng Sport" pending the 2026-12-01 quota reset (workspace 1 was over its daily budget).
+**Verified for real:** 289 real competitor comments read for "History in 60 Seconds" (8 quota units). Own-channel run on "Mạnh Hoàng Sport" after the quota reset (2026-12-01 15:11 VN): works end to end (2 units each), but the channel has no public videos yet; YouTube answers 404 playlistNotFound for that case, now handled as "no public videos" with a plain message (`test_channel_without_public_videos_is_not_an_error`). Private uploads cannot be read with the API key.
 
 ## Milestone 8 — Notifications, background operation, Windows installer (done 2026-12-01)
 | Done | Test |
