@@ -777,7 +777,8 @@ def idea_out(i: ContentIdea) -> dict:
             "evidence": i.evidence, "confidence": i.confidence, "is_experiment": i.is_experiment,
             "label": "experiment" if i.is_experiment else "proven_pattern",
             "adaptation_plan": i.adaptation_plan, "effort": i.effort, "required_assets": i.required_assets,
-            "status": i.status, "notes": i.notes, "created_at": i.created_at.isoformat()}
+            "status": i.status, "notes": i.notes, "planned_for": i.planned_for.isoformat() if i.planned_for else None,
+            "created_at": i.created_at.isoformat()}
 
 
 def list_ideas(s: Session, ws_id: int, plan_id: int | None = None, fmt: str | None = None, status: str | None = None,
@@ -824,8 +825,13 @@ def add_manual_idea(s: Session, ws_id: int, title: str, fmt: str, pillar: str | 
     return idea
 
 
-def update_idea(s: Session, ws_id: int, idea_id: int, status: str | None, notes: str | None, title: str | None) -> ContentIdea:
+def update_idea(s: Session, ws_id: int, idea_id: int, status: str | None, notes: str | None, title: str | None,
+                planned_for=None, clear_planned: bool = False) -> ContentIdea:
     i = get_scoped(s, ContentIdea, idea_id, ws_id)
+    if planned_for is not None:
+        i.planned_for = planned_for
+    elif clear_planned:
+        i.planned_for = None
     if status:
         if status not in ("proposed", "selected", "rejected"):
             raise ValidationFailed("Trạng thái không hợp lệ", code="invalid_status")

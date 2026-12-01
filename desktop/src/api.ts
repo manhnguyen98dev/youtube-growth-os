@@ -28,7 +28,25 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
   return data as T;
 }
 
+export const API_BASE = BASE;
+
+async function upload<T>(path: string, form: FormData): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(BASE + path, { method: "POST", headers: { "X-Actor": OPERATOR, "X-Local-Token": TOKEN }, body: form });
+  } catch {
+    throw new ApiError(0, "backend_unreachable", `Không kết nối được backend tại ${BASE}. Backend đã chạy chưa?`);
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const e = data.error ?? {};
+    throw new ApiError(res.status, e.code ?? "error", e.message ?? res.statusText, e.details);
+  }
+  return data as T;
+}
+
 export const api = {
+  upload,
   get: <T>(p: string) => req<T>("GET", p),
   post: <T>(p: string, b?: unknown) => req<T>("POST", p, b ?? {}),
   put: <T>(p: string, b: unknown) => req<T>("PUT", p, b),

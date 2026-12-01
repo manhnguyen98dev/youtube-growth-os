@@ -62,6 +62,23 @@ def run_refresh(ws_id: int) -> str:
         _slots.release()
 
 
+def run_inbox_scan() -> int:
+    """Drop-folder import for every active production project (M5)."""
+    from app.db import get_session
+    from app.services import production, system
+
+    s = next(get_session())
+    try:
+        if system.is_paused(s):
+            return 0
+        return production.scan_all_inboxes(s)
+    except Exception as e:  # noqa: BLE001
+        log.warning("Inbox scan failed: %s", type(e).__name__)
+        return 0
+    finally:
+        s.close()
+
+
 def sync_jobs(s: Session) -> None:
     """(Re)register one refresh job per active workspace using its own interval."""
     if _scheduler is None:
@@ -90,6 +107,9 @@ def start(session: Session | None = None, *, enabled: bool | None = None) -> Bac
     if _scheduler is None:
         _scheduler = BackgroundScheduler(timezone="UTC", job_defaults={"max_instances": 1, "coalesce": True})
         _scheduler.start()
+    if _scheduler.get_job("inbox-scan") is None:
+        _scheduler.add_job(run_inbox_scan, IntervalTrigger(seconds=max(10, cfg.inbox_scan_seconds)), id="inbox-scan",
+                           replace_existing=True, max_instances=1, coalesce=True, name="Production drop-folder scan")
     if session is not None:
         sync_jobs(session)
     return _scheduler

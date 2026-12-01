@@ -10,6 +10,8 @@ import Market from "./views/Market.vue";
 import Competitors from "./views/Competitors.vue";
 import Keywords from "./views/Keywords.vue";
 import Launch from "./views/Launch.vue";
+import Planner from "./views/Planner.vue";
+import Production from "./views/Production.vue";
 import "./style.css";
 
 const router = createRouter({
@@ -23,6 +25,8 @@ const router = createRouter({
     { path: "/competitors", component: Competitors },
     { path: "/keywords", component: Keywords },
     { path: "/launch", component: Launch },
+    { path: "/planner", component: Planner },
+    { path: "/production", component: Production },
     { path: "/soon/:name", component: Placeholder, props: true },
   ],
 });

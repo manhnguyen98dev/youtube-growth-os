@@ -1,6 +1,7 @@
 """Milestone 4 endpoints: Channel Launch Studio (spec §24, §25.1, §30)."""
 from __future__ import annotations
 
+from datetime import date
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends
@@ -46,6 +47,8 @@ class IdeaPatch(BaseModel):
     status: str | None = None
     notes: str | None = Field(default=None, max_length=4000)
     title: str | None = Field(default=None, max_length=300)
+    planned_for: date | None = None
+    clear_planned: bool = False
 
 
 @router.post("/workspaces/{workspace_id}/channel-plan/generate", dependencies=write)
@@ -105,4 +108,5 @@ def add_idea(workspace_id: int, body: IdeaIn, db: DB) -> dict:
 
 @router.patch("/workspaces/{workspace_id}/content-ideas/{idea_id}", dependencies=write)
 def patch_idea(workspace_id: int, idea_id: int, body: IdeaPatch, db: DB) -> dict:
-    return launch.idea_out(launch.update_idea(db, workspace_id, idea_id, body.status, body.notes, body.title))
+    return launch.idea_out(launch.update_idea(db, workspace_id, idea_id, body.status, body.notes, body.title,
+                                                     body.planned_for, body.clear_planned))

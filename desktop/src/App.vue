@@ -3,7 +3,6 @@ import { onMounted } from "vue";
 import { store } from "./store";
 
 const soon = [
-  ["planner", "Content Planner", "M5"], ["production", "Production Studio", "M5"],
   ["audience", "Audience Insights", "M7"], ["analytics", "Analytics & Learning", "M7"],
 ];
 onMounted(() => { store.refresh(); setInterval(() => store.refresh(), 15000); });
@@ -23,6 +22,8 @@ onMounted(() => { store.refresh(); setInterval(() => store.refresh(), 15000); })
         <router-link to="/competitors" class="nav">Competitor Lab</router-link>
         <router-link to="/keywords" class="nav">Keyword Lab</router-link>
         <router-link to="/launch" class="nav">Channel Launch Studio</router-link>
+        <router-link to="/planner" class="nav">Content Planner</router-link>
+        <router-link to="/production" class="nav">Production Studio</router-link>
         <div class="group">Kênh</div>
         <router-link v-for="w in store.workspaces" :key="w.id" :to="`/workspaces/${w.id}`" class="nav ws">
           <span class="dot" :class="{ on: !!w.authorization }"></span>{{ w.name }}

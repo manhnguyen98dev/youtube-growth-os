@@ -1,6 +1,37 @@
 # IMPLEMENTATION_STATUS
 
-_Last updated: 2026-12-01 (Milestone 4)_
+_Last updated: 2026-12-01 (Milestone 5)_
+
+## Milestone 5 — Content planner and production (completed and tested)
+| Module | Evidence |
+|---|---|
+| Migration `0005`: production_templates, production_projects, production_stages, production_tasks, production_assets, production_qa_runs; `content_ideas.planned_for` | `test_migrations.py` (SQLite + PostgreSQL 16) |
+| Content Planner: selected ideas get publish slots from the plan cadence (7 / per-week days, per format), manual reschedule/clear, existing slots never moved, pipeline progress shown per idea | `test_planner_schedules_selected_ideas_by_cadence` |
+| Production templates per format derived from market-brief outliers (hook type, section structure + weights, pacing heuristic, title patterns, thumbnail principles); references kept as provenance (`use: pattern_only`) | `test_new_project_creates_16_stages_template_and_honest_manual_tasks` |
+| 16-stage pipeline with explicit status (pending / waiting_for_manual_action / done / skipped / failed) and dependencies; edits invalidate downstream stages; project status derived from stages | idem, `test_full_pipeline_to_approval_queue` |
+| Research brief = evidence snapshot of the idea; ≥ 1 user source required (YouTube links rejected as sources) | `test_script_and_source_validation` |
+| Script = template skeleton with `[VIẾT: …]` placeholders (no AI); only "ready" without placeholders counts; revision counter; shot list with visual prompts per section | idem |
+| Voice-over: local espeak-ng draft (marked AI/synthetic, exact per-section timing) or a manual task with the exact script (ElevenLabs not connected); imported voice always wins | `test_full_pipeline_to_approval_queue`, `test_manual_voice_and_visual_tasks_when_no_provider` |
+| Visuals / music: human task cards with prompts + drop folder; music is the only skippable step; "check" never marks done without files; optional local text cards labelled as placeholders | idem |
+| Drop-folder import (`inbox/{voiceover,visuals,music,thumbnail}`), `s1_`… names map to script sections, sha256 dedupe, files moved to `_imported`; multipart upload; scheduler job scans every 60 s | `test_inbox_drop_folder_import_with_section_mapping_and_dedupe` |
+| Provenance on every asset: sha256, size, duration, resolution, origin, licence, AI flag, original filename, section | all asset tests |
+| Captions (SRT from exact or estimated timing), FFmpeg assembly (1080×1920 / 1920×1080, 30 fps, voice loudnorm −14 LUFS, music bed + limiter, burned captions default on Shorts), thumbnail 1280×720 | `test_full_pipeline_to_approval_queue`, `test_media_helpers` |
+| SEO draft: title ≤ 100, hook + summary, chapters for long-form (first 0:00, ≥ 3, ≥ 10 s apart), sources, passed hashtags, tags ≤ 500, category 27; user overrides kept separately | `test_long_form_seo_chapters_and_no_caption_burn` |
+| QA technical (sha256 integrity, full decode, resolution, duration, audio, loudness, true peak, black frames, subtitles, inputs intact, thumbnail), editorial (placeholders, sources, title, originality, hook, repetition, claims vs sources, pacing, human fact-check), rights (music licence, provenance, no competitor media, synthetic disclosure, human rights confirmation); append-only reports | `test_full_pipeline_to_approval_queue`, `test_tampered_render_fails_technical_qa` |
+| Confirmations only by a human actor (system/scheduler/AI refused) | `test_full_pipeline_to_approval_queue` |
+| Package stage: immutable VideoPackage version with render/thumbnail sha256, evidence links, disclosure; record QA + submit to the M1 approval gate; later edits create a new version and require fresh confirmations | idem |
+| Workspace isolation + local token | `test_workspace_isolation_and_token` |
+| Desktop Content Planner + Production Studio (tasks, sources & script, assets, video & thumbnail, SEO, QA) | Playwright demo `demo-m5.mp4` on the demo DB |
+
+Real run (demo DB, workspace "Khoa Học Dễ Hiểu"): Short "Bí ẩn phía sau hố đen" went from idea to `awaiting_approval` in ≈ 20 s of processing after the script was written (28.9 s video, −16.5 LUFS, all technical checks passed); a second Short was produced live in the UI demo. Actual output: `docs/test-results-m5.txt`.
+
+### M5 known limitations
+- No AI key: the script is a skeleton the user writes; facts are not checked automatically (the user confirms).
+- The espeak-ng voice is a robotic local draft for timing only; replace it with a real recording/ElevenLabs before publishing. ElevenLabs, Google Flow, music libraries have no tested integration — they are manual tasks.
+- Local text cards are placeholders, not finished visuals; the auto thumbnail is plain text unless you supply an image.
+- Windows: FFmpeg/espeak-ng must be bundled (planned for M8); paths are configurable (`FFMPEG_PATH`, `FFPROBE_PATH`, `ESPEAK_PATH`, `MEDIA_DIR`).
+- Rendering runs in the API request (fine for Shorts; long videos will move to a background job).
+- The target channel is still the mock mapping until real OAuth (M6). Nothing is uploaded.
 
 ## Milestone 4 — Channel Launch Studio (completed and tested)
 | Module | Evidence |
@@ -111,7 +142,7 @@ Actual output: `docs/test-results-m1.txt` — 40 passed on SQLite, 40 passed on 
 
 ## Known limitations
 - No starter archive was supplied; nothing was audited/repaired.
-- QA is a manual stand-in (`QA đạt` / `QA lỗi` buttons) until the QA engine (Milestone 5).
+- Manual `QA đạt` / `QA lỗi` buttons remain for packages created outside Production Studio.
 - Backend must be started separately; not yet a Tauri sidecar, no Windows startup, no tray pause (Milestone 8).
 - No scheduler (APScheduler), discovery, AI providers, Telegram, vidIQ, ElevenLabs yet.
 - Single local operator; `X-Actor` is taken from desktop config, not a login.
@@ -122,10 +153,10 @@ Actual output: `docs/test-results-m1.txt` — 40 passed on SQLite, 40 passed on 
 - Anthropic and/or Gemini API key (M2+), Telegram bot token + chat id (M8)
 - vidIQ: only if an authorized API/export exists (M3); ElevenLabs API key (M5)
 
-## Next steps — Milestone 5 (Content planner and production)
-1. Move selected ideas into production items; script/outline workflow (template-based until an AI key exists).
-2. Asset checklist and manual-task handling for unsupported tools; assembly + QA checks.
-3. Keep ideas evidence-linked through production.
+## Next steps — Milestone 6 (YouTube publishing)
+1. Real OAuth 2.0 desktop flow (needs the user's Google Cloud OAuth client) replacing the mock channel mapping.
+2. Resumable private upload of the approved package version, thumbnail, captions; read-back verification.
+3. Schedule/publish only through the approval gate; retries, quota accounting, idempotency.
 
 ## (Done) Former M2 plan
 1. YouTube Data API client with persisted quota ledger (per-workspace + global search budget, no retry on quotaExceeded).

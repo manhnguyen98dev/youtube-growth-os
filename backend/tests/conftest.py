@@ -27,6 +27,7 @@ def db_url(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", url)
     monkeypatch.setenv("LOCAL_API_TOKEN", TOKEN)
     monkeypatch.setenv("LOG_DIR", str(tmp_path / "logs"))
+    monkeypatch.setenv("MEDIA_DIR", str(tmp_path / "media"))
     # Never touch the real YouTube API or start background jobs from the automated suite.
     monkeypatch.setenv("YOUTUBE_DATA_PROVIDER", "mock")
     monkeypatch.setenv("SCHEDULER_ENABLED", "false")

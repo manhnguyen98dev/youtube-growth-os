@@ -341,3 +341,4 @@ class AppSetting(Base):
 from app import models_research as _m2  # noqa: E402,F401
 from app import models_keywords as _m3  # noqa: E402,F401
 from app import models_launch as _m4  # noqa: E402,F401
+from app import models_production as _m5  # noqa: E402,F401

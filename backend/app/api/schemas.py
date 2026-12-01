@@ -113,7 +113,9 @@ class VersionOut(ORM):
     visibility: Visibility
     scheduled_publish_at: datetime | None
     video_asset_ref: str | None
+    video_asset_sha256: str | None = None
     thumbnail_asset_ref: str | None
+    thumbnail_asset_sha256: str | None = None
     target_channel_id: str
     synthetic_media_disclosure: bool
     qa_warnings: list[str]

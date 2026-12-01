@@ -65,6 +65,19 @@ class Settings(BaseSettings):
     scheduler_enabled: bool = True         # background competitor refresh (APScheduler)
     scheduler_max_concurrent_jobs: int = 2  # global concurrency ceiling
 
+    # Production (Milestone 5). Media lives under media_dir/ws<id>/p<id>/{inbox,assets,renders}.
+    media_dir: Path | None = None           # default: data_dir / "media"
+    ffmpeg_path: str = "ffmpeg"             # bundled with the Windows installer in M8
+    ffprobe_path: str = "ffprobe"
+    # Voice-over: manual (task card) | espeak (local draft TTS, for timing only) | auto (espeak if installed)
+    voice_provider: str = Field(default="auto", pattern=r"^(auto|manual|espeak)$")
+    espeak_path: str = "espeak-ng"
+    inbox_scan_seconds: int = 60
+
+    @property
+    def media_root(self) -> Path:
+        return self.media_dir or (self.data_dir / "media")
+
     def secret_values(self) -> list[str]:
         vals = []
         for name, value in self:

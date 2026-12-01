@@ -77,4 +77,30 @@ Workspace setting: `keyword_relevance_threshold` (default 5).
 | PATCH | /api/workspaces/{id}/launch-checklist/{item} | {done} — records who/when |
 | GET | /api/workspaces/{id}/content-ideas | plan_id? (default latest), format, status, pillar |
 | POST | /api/workspaces/{id}/content-ideas | manual idea {title, format, pillar?, keyword?, notes?} — always an experiment |
-| PATCH | /api/workspaces/{id}/content-ideas/{iid} | {status: proposed/selected/rejected, notes?, title?} |
+| PATCH | /api/workspaces/{id}/content-ideas/{iid} | {status: proposed/selected/rejected, notes?, title?, planned_for?, clear_planned?} |
+
+## Milestone 5 — Content planner and production
+| Method | Path | Notes |
+|---|---|---|
+| GET | /api/workspaces/{id}/planner | selected ideas with slot + project progress |
+| POST | /api/workspaces/{id}/planner/schedule | {start?} — fills empty slots by plan cadence |
+| GET | /api/workspaces/{id}/production-templates | |
+| POST | /api/workspaces/{id}/production-templates/derive | from latest market brief |
+| PATCH | /api/workspaces/{id}/production-templates/{tid} | name, is_default, structure, pacing |
+| POST | /api/workspaces/{id}/content-ideas/{iid}/produce | creates (or returns) the project and runs eligible stages |
+| GET | /api/workspaces/{id}/production · /production/{pid} | list (status?) · full project (stages, tasks, assets, QA, package) |
+| POST | /api/workspaces/{id}/production/{pid}/advance · /cancel | |
+| PATCH | /api/workspaces/{id}/production/{pid}/options | burn_captions, voice_provider (auto/manual/espeak), synthetic_disclosure |
+| PUT | /api/workspaces/{id}/production/{pid}/script | {sections:[{key,text}], ready} — ready rejected while [VIẾT]/[WRITE] remain |
+| POST/DELETE | /api/workspaces/{id}/production/{pid}/sources[/{index}] | {url, title?, note?}; YouTube URLs rejected |
+| PATCH | /api/workspaces/{id}/production/{pid}/seo | {title?, description?, tags?} |
+| POST | /api/workspaces/{id}/production/{pid}/confirm | {key: fact_check / rights} — human actor only |
+| POST | /api/workspaces/{id}/production-tasks/{tid}/check · /skip | skip only for optional tasks (music) |
+| POST | /api/workspaces/{id}/production/{pid}/inbox/scan | drop-folder import |
+| POST | /api/workspaces/{id}/production/{pid}/assets | multipart: file, slot (voiceover/visuals/music/thumbnail), license?, ai_generated?, note? |
+| POST | /api/workspaces/{id}/production/{pid}/visuals/local-cards | placeholder text cards for missing sections |
+| PATCH | /api/workspaces/{id}/production-assets/{aid} | license, ai_generated, active, position |
+| GET | /api/workspaces/{id}/production-assets/{aid}/file | serves the file (inside MEDIA_DIR only) |
+| GET | /api/production/tools | ffmpeg / ffprobe / espeak availability |
+
+Config: `MEDIA_DIR` (default `<data>/media`), `FFMPEG_PATH`, `FFPROBE_PATH`, `ESPEAK_PATH`, `VOICE_PROVIDER`, `INBOX_SCAN_SECONDS`.
