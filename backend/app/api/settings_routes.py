@@ -77,6 +77,10 @@ def test_secret(name: str) -> dict:
                 return {"name": name, "ok": None, "message": "Cần nhập cả Client ID và Client Secret."}
             google_oauth.start_device_flow()
             return {"name": name, "ok": True, "message": "Client hợp lệ: Google cấp được mã kết nối. Vào trang kênh để kết nối tài khoản."}
+        if name == "telegram_bot_token":
+            from app.services import notify
+            me = notify._call("getMe")["result"]
+            return {"name": name, "ok": True, "message": f"Bot @{me.get('username')} hoạt động. Mở bot, bấm Start, rồi bấm “Tìm chat của tôi”."}
         if name == "gemini_api_key":
             r = httpx.get("https://generativelanguage.googleapis.com/v1beta/models", headers={"x-goog-api-key": key}, timeout=20)
             ok = r.status_code == 200

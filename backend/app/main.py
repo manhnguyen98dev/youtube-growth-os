@@ -14,6 +14,7 @@ from app.api.launch_routes import router as launch_router
 from app.api.production_routes import router as production_router
 from app.api.settings_routes import router as settings_router
 from app.api.audience_routes import router as audience_router
+from app.api.ops_routes import router as ops_router
 from app.api.research_routes import router as research_router
 from app.api.routes import router
 from app.config import get_settings
@@ -23,7 +24,7 @@ from app.logging_setup import configure_logging
 from app.services.system import recover_after_restart
 
 log = logging.getLogger("growth_os")
-VERSION = "0.5.0-m5"
+VERSION = "0.8.0-m8"
 
 
 @asynccontextmanager
@@ -36,6 +37,10 @@ async def lifespan(app: FastAPI):
         n = recover_after_restart(s)
         if n:
             log.warning("Marked %d running job(s) as interrupted after restart", n)
+        from app.services.maintenance import recover_long_runs
+        r = recover_long_runs(s)
+        if any(r.values()):
+            log.warning("Restart recovery: %s", r)
     except Exception:  # DB not migrated yet
         log.exception("Startup recovery skipped — run `alembic upgrade head`")
     finally:
@@ -91,6 +96,7 @@ def create_app() -> FastAPI:
     app.include_router(production_router)
     app.include_router(settings_router)
     app.include_router(audience_router)
+    app.include_router(ops_router)
     return app
 
 

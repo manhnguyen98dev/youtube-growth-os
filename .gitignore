@@ -12,3 +12,7 @@ desktop/dist/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/schemas
 backend/backups/
+backend/build/
+backend/dist/
+desktop/src-tauri/binaries/growth-os-backend-*
+desktop/src-tauri/resources/bin/ff*

@@ -1,6 +1,23 @@
 // Thin typed client for the local FastAPI backend (127.0.0.1 only).
 const BASE = import.meta.env.VITE_API_BASE ?? "http://127.0.0.1:8765";
-const TOKEN = import.meta.env.VITE_LOCAL_API_TOKEN ?? "dev-local-token-change-me";
+let TOKEN = import.meta.env.VITE_LOCAL_API_TOKEN ?? "dev-local-token-change-me";
+export let IS_DESKTOP = false;
+
+/** In the installed app the Tauri shell starts the backend with a fresh random token; fetch it and wait
+ *  until the backend answers (first start migrates the database, which can take a few seconds). */
+export async function initApi(): Promise<void> {
+  if (!("__TAURI_INTERNALS__" in window)) return;
+  const { invoke } = await import("@tauri-apps/api/core");
+  const cfg = await invoke<{ base: string; token: string; desktop: boolean }>("api_config");
+  TOKEN = cfg.token;
+  IS_DESKTOP = cfg.desktop;
+  for (let i = 0; i < 60; i++) {
+    try {
+      if ((await fetch(BASE + "/health")).ok) return;
+    } catch { /* not up yet */ }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+}
 export const OPERATOR = import.meta.env.VITE_OPERATOR_NAME ?? "local-desktop-user";
 
 export class ApiError extends Error {

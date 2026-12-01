@@ -79,6 +79,100 @@ def run_inbox_scan() -> int:
         s.close()
 
 
+def _with_session(fn, label: str):
+    from app.db import get_session
+    s = next(get_session())
+    try:
+        return fn(s)
+    except Exception as e:  # noqa: BLE001 — background jobs log and carry on
+        log.warning("%s failed: %s", label, type(e).__name__)
+        return None
+    finally:
+        s.close()
+
+
+def run_notifications() -> None:
+    """Every 2 minutes: Telegram event messages + the once-a-day report after report_time (M8)."""
+    from app.services import notify
+    _with_session(notify.flush_events, "Telegram events")
+    _with_session(notify.maybe_send_daily_report, "Daily report")
+
+
+def _own_workspaces(s: Session) -> list[int]:
+    from app.services.scope import active_authorization
+    return [ws.id for ws in s.scalars(select(Workspace).where(Workspace.status == WorkspaceStatus.active))
+            if (a := active_authorization(s, ws.id)) is not None and not a.is_mock]
+
+
+def run_own_stats() -> int:
+    """Daily: refresh public stats of the user's own uploads for learning (cheap: ~2 units per 50 videos)."""
+    from app.integrations.youtube_data import get_youtube_data
+    from app.services import audience, system
+
+    def body(s: Session) -> int:
+        if system.is_paused(s):
+            return 0
+        src, done = get_youtube_data(), 0
+        if src.is_mock:
+            return 0
+        for ws_id in _own_workspaces(s):
+            try:
+                audience.refresh_own_stats(s, src, ws_id)
+                done += 1
+            except Exception as e:  # noqa: BLE001 — quota/budget errors are expected; next run retries
+                s.rollback()
+                log.info("Own stats ws=%s skipped: %s", ws_id, type(e).__name__)
+        return done
+    return _with_session(body, "Own stats") or 0
+
+
+def run_own_comments() -> int:
+    """Weekly: read comments on the user's own recent videos (drafts only, never posts)."""
+    from app.integrations.youtube_data import get_youtube_data
+    from app.services import audience, system
+
+    def body(s: Session) -> int:
+        if system.is_paused(s):
+            return 0
+        src, done = get_youtube_data(), 0
+        if src.is_mock:
+            return 0
+        for ws_id in _own_workspaces(s):
+            try:
+                audience.collect(s, src, ws_id, scope="own", videos=10, per_video=50, actor="scheduler")
+                done += 1
+            except Exception as e:  # noqa: BLE001
+                s.rollback()
+                log.info("Own comments ws=%s skipped: %s", ws_id, type(e).__name__)
+        return done
+    return _with_session(body, "Own comments") or 0
+
+
+def run_backup() -> dict | None:
+    from app.services import maintenance
+    try:
+        return maintenance.backup_now()
+    except Exception as e:  # noqa: BLE001
+        log.warning("Backup failed: %s", type(e).__name__)
+        return None
+
+
+def _daily_jobs() -> None:
+    from apscheduler.triggers.cron import CronTrigger
+    tz = get_settings().report_timezone
+    specs = [
+        ("notify", run_notifications, IntervalTrigger(minutes=2), "Telegram: báo tin và báo cáo hằng ngày"),
+        ("own-stats", run_own_stats, CronTrigger(hour=15, minute=20, timezone=tz), "Cập nhật số liệu video của bạn"),
+        ("own-comments", run_own_comments, CronTrigger(day_of_week="mon", hour=15, minute=40, timezone=tz),
+         "Đọc bình luận video của bạn (hằng tuần)"),
+        ("backup", run_backup, CronTrigger(hour=3, minute=0, timezone=tz), "Sao lưu dữ liệu (giữ 7 bản)"),
+    ]
+    for jid, fn, trig, name in specs:
+        if _scheduler.get_job(jid) is None:
+            _scheduler.add_job(fn, trig, id=jid, replace_existing=True, max_instances=1, coalesce=True,
+                               misfire_grace_time=6 * 3600, name=name)
+
+
 def sync_jobs(s: Session) -> None:
     """(Re)register one refresh job per active workspace using its own interval."""
     if _scheduler is None:
@@ -110,6 +204,7 @@ def start(session: Session | None = None, *, enabled: bool | None = None) -> Bac
     if _scheduler.get_job("inbox-scan") is None:
         _scheduler.add_job(run_inbox_scan, IntervalTrigger(seconds=max(10, cfg.inbox_scan_seconds)), id="inbox-scan",
                            replace_existing=True, max_instances=1, coalesce=True, name="Production drop-folder scan")
+    _daily_jobs()
     if session is not None:
         sync_jobs(session)
     return _scheduler
@@ -127,5 +222,5 @@ def status() -> dict:
         return {"running": False, "jobs": []}
     return {"running": True, "max_concurrent": get_settings().scheduler_max_concurrent_jobs,
             "jobs": [{"id": j.id, "name": j.name, "next_run_at": j.next_run_time.isoformat() if j.next_run_time else None,
-                      "interval_hours": getattr(j.trigger, "interval", timedelta()).total_seconds() / 3600}
+                      "interval_hours": getattr(j.trigger, "interval", timedelta()).total_seconds() / 3600 or None}
                      for j in _scheduler.get_jobs()]}

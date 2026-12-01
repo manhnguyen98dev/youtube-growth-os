@@ -15,6 +15,7 @@ onMounted(() => { store.refresh(); setInterval(() => store.refresh(), 15000); })
         <router-link to="/approvals" class="nav">Hàng chờ duyệt
           <span v-if="store.pendingApprovals" class="badge">{{ store.pendingApprovals }}</span></router-link>
         <router-link to="/automation" class="nav">Automation Center</router-link>
+        <router-link to="/background" class="nav">Thông báo & chạy nền</router-link>
         <router-link to="/settings" class="nav">Cài đặt</router-link>
         <div class="group">Nghiên cứu</div>
         <router-link to="/market" class="nav">Market Explorer</router-link>
