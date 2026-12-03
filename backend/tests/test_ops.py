@@ -120,7 +120,7 @@ def test_restart_recovery_marks_interrupted_upload(client, two_workspaces):
     s.add(CommentRun(workspace_id=a, scope="own", status="running"))
     s.commit()
     r = maintenance.recover_long_runs(s)
-    assert r == {"comment_runs": 1, "research_runs": 0, "uploads": 1}
+    assert r == {"comment_runs": 1, "research_runs": 0, "uploads": 1, "music_renders": 0}
     s.expire_all()
     assert s.get(VideoPackage, pid).state == PackageState.upload_failed
     job = s.query(PublishingJob).one()

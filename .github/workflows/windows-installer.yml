@@ -28,10 +28,28 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements*.txt
 
+      - name: Bundle ffmpeg (GPL build with libx264)
+        run: |
+          $zip = "$env:RUNNER_TEMP\ffmpeg.zip"
+          # pick the newest stable (nX.Y) GPL win64 build from BtbN's rolling "latest" release; fall back to master
+          $rel = Invoke-RestMethod -Headers @{ Authorization = "Bearer ${{ github.token }}" } "https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/tags/latest"
+          $asset = $rel.assets | Where-Object { $_.name -match '^ffmpeg-n[0-9.]+-latest-win64-gpl-[0-9.]+\.zip$' } | Sort-Object name -Descending | Select-Object -First 1
+          if (-not $asset) { $asset = $rel.assets | Where-Object { $_.name -eq 'ffmpeg-master-latest-win64-gpl.zip' } }
+          Write-Host "ffmpeg: $($asset.name)"
+          Invoke-WebRequest $asset.browser_download_url -OutFile $zip
+          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP\ff" -Force
+          $bin = Get-ChildItem "$env:RUNNER_TEMP\ff" -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+          New-Item -ItemType Directory -Force desktop/src-tauri/resources/bin | Out-Null
+          Copy-Item $bin.FullName, (Join-Path $bin.DirectoryName "ffprobe.exe") desktop/src-tauri/resources/bin/
+          Copy-Item (Get-ChildItem "$env:RUNNER_TEMP\ff" -Recurse -Filter LICENSE.txt | Select-Object -First 1).FullName desktop/src-tauri/resources/bin/FFMPEG-LICENSE.txt
+          & desktop/src-tauri/resources/bin/ffmpeg.exe -hide_banner -encoders | Select-String libx264
+
       - name: Backend tests (SQLite)
         working-directory: backend
         run: |
           python -m pip install -r requirements.txt -r requirements-dev.txt pyinstaller==6.22.3
+          # run the media tests with the exact ffmpeg build that ships in the installer
+          $env:PATH = "$((Resolve-Path ../desktop/src-tauri/resources/bin).Path);$env:PATH"
           python -m pytest -q -p no:cacheprovider
 
       - name: Build backend sidecar (PyInstaller)
@@ -55,22 +73,6 @@ jobs:
           Stop-Process -Id $p.Id -Force
           if (-not $ok) { Get-Content "$env:DATA_DIR\logs\*" -ErrorAction SilentlyContinue; throw "backend did not start" }
           Write-Host "Sidecar OK: $($r.version)"
-
-      - name: Bundle ffmpeg (GPL build with libx264)
-        run: |
-          $zip = "$env:RUNNER_TEMP\ffmpeg.zip"
-          # pick the newest stable (nX.Y) GPL win64 build from BtbN's rolling "latest" release; fall back to master
-          $rel = Invoke-RestMethod -Headers @{ Authorization = "Bearer ${{ github.token }}" } "https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/tags/latest"
-          $asset = $rel.assets | Where-Object { $_.name -match '^ffmpeg-n[0-9.]+-latest-win64-gpl-[0-9.]+\.zip$' } | Sort-Object name -Descending | Select-Object -First 1
-          if (-not $asset) { $asset = $rel.assets | Where-Object { $_.name -eq 'ffmpeg-master-latest-win64-gpl.zip' } }
-          Write-Host "ffmpeg: $($asset.name)"
-          Invoke-WebRequest $asset.browser_download_url -OutFile $zip
-          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP\ff" -Force
-          $bin = Get-ChildItem "$env:RUNNER_TEMP\ff" -Recurse -Filter ffmpeg.exe | Select-Object -First 1
-          New-Item -ItemType Directory -Force desktop/src-tauri/resources/bin | Out-Null
-          Copy-Item $bin.FullName, (Join-Path $bin.DirectoryName "ffprobe.exe") desktop/src-tauri/resources/bin/
-          Copy-Item (Get-ChildItem "$env:RUNNER_TEMP\ff" -Recurse -Filter LICENSE.txt | Select-Object -First 1).FullName desktop/src-tauri/resources/bin/FFMPEG-LICENSE.txt
-          & desktop/src-tauri/resources/bin/ffmpeg.exe -hide_banner -encoders | Select-String libx264
 
       - uses: actions/setup-node@v4
         with:
