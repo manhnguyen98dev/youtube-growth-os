@@ -29,7 +29,7 @@ let timer: number | undefined;
 
 const url = (p: string) => `${API_BASE}${p}`;
 const fileUrl = (a: Asset) => url(`/api/workspaces/${wsId.value}/music/assets/${a.id}/file`);
-const mmss = (s: number | null | undefined) => { if (s == null) return "—"; const t = Math.round(s); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60; return h ? `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}` : `${m}:${String(x).padStart(2, "0")}`; };
+const mmss = (s: number | null | undefined) => { if (s == null) return "—"; const t = Math.floor(s); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60; return h ? `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}` : `${m}:${String(x).padStart(2, "0")}`; };
 const STYLE = computed(() => Object.fromEntries((lib.value?.presets ?? []).map((p) => [p.key, p.label])));
 const ST: Record<string, [string, string]> = { draft: ["chưa dựng", ""], rendering: ["đang dựng", "warn"], rendered: ["đã dựng", "ok"], failed: ["lỗi", "bad"], submitted: ["đã gửi duyệt", "ok"] };
 
