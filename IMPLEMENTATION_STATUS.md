@@ -224,3 +224,20 @@ Known limit: Google keeps videos uploaded through an unaudited API project priva
 | Windows installer: `.github/workflows/windows-installer.yml` builds the sidecar, smoke-tests it, bundles ffmpeg (GPL build with libx264), builds NSIS .exe + .msi | green on GitHub windows-latest 2026-12-01 (run 46689556106): backend tests pass on Windows, sidecar starts + migrates + answers /health, installer built. One Windows-only bug found and fixed (SQLite backup connections not closed) |
 
 Not verified: real Telegram delivery (api.telegram.org is blocked from the cloud dev machine), installing and running the installer on the user's PC, close-to-tray and autostart on real Windows. Installer is unsigned (SmartScreen warning).
+
+## Music-playlist template (0.9.0, 2026-12-03)
+Goal: Vietnamese AI-music channel (see research + channel plan docs). Songs are made by the user in Suno (no
+official API, so never automated or logged into) and saved into a folder on the PC.
+- `models_music.py` + migration 0007: `music_assets` (songs/background images copied into media, sha256-deduped,
+  per-song rights confirmation by the user) and `music_playlists` (order, options, render, chapters, SEO, Shorts).
+- `services/music.py`: folder setting per workspace (AppSetting `music_inbox_ws<id>`), scan (also every
+  inbox-scan tick; cheap name+size check before hashing), ID3 title or cleaned file name, `.txt` sidecar = lyrics;
+  Suno prompt presets (chill buồn, lofi ngủ, dân ca lofi, bolero, xuân); auto-pick playlist by style and least-used;
+  render in a background thread: crossfaded + loudnorm (-14 LUFS) audio, still background decoded once + waveform +
+  now-playing title, 1080p; thumbnail; chapters/timestamps in the description; 9:16 Shorts from ~35 % into a song;
+  submit to the normal approval queue (synthetic disclosure on, category Music). Submission is refused until every
+  song's rights are confirmed and the render matches the current playlist (signature). Restart marks unfinished
+  renders failed.
+- Render speed (4 cloud cores): ~0.27x real time (a 65-min playlist ≈ 17 min).
+- UI: `views/Music.vue` (sidebar "Playlist nhạc"): library, Suno prompts, playlists.
+- Tests: `tests/test_music.py` (real FFmpeg).

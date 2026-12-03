@@ -16,6 +16,7 @@ import Settings from "./views/Settings.vue";
 import Audience from "./views/Audience.vue";
 import Learning from "./views/Learning.vue";
 import Background from "./views/Background.vue";
+import Music from "./views/Music.vue";
 import "./style.css";
 import { initApi } from "./api";
 
@@ -36,6 +37,7 @@ const router = createRouter({
     { path: "/audience", component: Audience },
     { path: "/learning", component: Learning },
     { path: "/background", component: Background },
+    { path: "/music", component: Music },
     { path: "/soon/:name", component: Placeholder, props: true },
   ],
 });

@@ -71,7 +71,9 @@ def run_inbox_scan() -> int:
     try:
         if system.is_paused(s):
             return 0
-        return production.scan_all_inboxes(s)
+        n = production.scan_all_inboxes(s)
+        from app.services import music
+        return n + music.scan_all_inboxes(s)
     except Exception as e:  # noqa: BLE001
         log.warning("Inbox scan failed: %s", type(e).__name__)
         return 0

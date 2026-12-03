@@ -43,7 +43,9 @@ def recover_long_runs(s: Session) -> dict:
             _move(s, pkg, PackageState.upload_failed, "system", "upload_failed", note=RESTART_NOTE)
         n_upload += 1
     s.commit()
-    return {"comment_runs": n_comments, "research_runs": n_research, "uploads": n_upload}
+    from app.services.music import recover as recover_music
+    n_music = recover_music(s)
+    return {"comment_runs": n_comments, "research_runs": n_research, "uploads": n_upload, "music_renders": n_music}
 
 
 def backup_dir() -> Path:

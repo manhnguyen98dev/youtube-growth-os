@@ -343,3 +343,4 @@ from app import models_keywords as _m3  # noqa: E402,F401
 from app import models_launch as _m4  # noqa: E402,F401
 from app import models_production as _m5  # noqa: E402,F401
 from app import models_audience as _m7  # noqa: E402,F401
+from app import models_music as _m9  # noqa: E402,F401

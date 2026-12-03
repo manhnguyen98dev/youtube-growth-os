@@ -24,6 +24,7 @@ onMounted(() => { store.refresh(); setInterval(() => store.refresh(), 15000); })
         <router-link to="/launch" class="nav">Channel Launch Studio</router-link>
         <router-link to="/planner" class="nav">Content Planner</router-link>
         <router-link to="/production" class="nav">Production Studio</router-link>
+        <router-link to="/music" class="nav">Playlist nhạc</router-link>
         <div class="group">Học từ người xem</div>
         <router-link to="/audience" class="nav">Audience Insights</router-link>
         <router-link to="/learning" class="nav">Analytics & Learning</router-link>
