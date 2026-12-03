@@ -50,7 +50,7 @@ def tool_status() -> dict:
 
 def _run(args: list[str], timeout: int = 600) -> subprocess.CompletedProcess:
     try:
-        return subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+        return subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
     except FileNotFoundError as e:
         raise MediaError(f"Không tìm thấy công cụ: {args[0]}. Cài FFmpeg hoặc đặt FFMPEG_PATH.", code="tool_missing") from e
     except subprocess.TimeoutExpired as e:

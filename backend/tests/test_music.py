@@ -49,7 +49,7 @@ def test_folder_scan_imports_songs_images_lyrics_and_dedupes(client, two_workspa
     assert r.status_code == 422 and r.json()["error"]["code"] == "music_folder_missing"
     assert client.put(f"/api/workspaces/{a}/music/folder", json={"path": str(folder)}).status_code == 200
     r = client.post(f"/api/workspaces/{a}/music/scan", json={"style": "chill_buon"}).json()
-    assert r["scan"]["tracks"] == 3 and r["scan"]["images"] == 1
+    assert r["scan"]["tracks"] == 3 and r["scan"]["images"] == 1, r["scan"]
     assert any("ngắn" in x["reason"] for x in r["scan"]["skipped"])
     titles = {t["title"] for t in r["tracks"]}
     assert titles == {"Mưa Đêm Phố Cũ", "Người Cũ", "Ly Cà Phê Nguội"}          # tag title, "(1)" removed

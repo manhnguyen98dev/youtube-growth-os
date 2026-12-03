@@ -518,7 +518,7 @@ def _popen_kwargs() -> dict:
 def _run_with_progress(args: list[str], total_s: float, on_progress) -> None:
     """Runs ffmpeg with -progress on stdout; calls on_progress(0..1) at most every few seconds."""
     proc = subprocess.Popen([*args[:1], "-progress", "pipe:1", "-nostats", *args[1:]], stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, text=True, **_popen_kwargs())
+                            stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", **_popen_kwargs())
     err_lines: list[str] = []
 
     def drain() -> None:
