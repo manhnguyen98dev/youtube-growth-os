@@ -199,8 +199,9 @@ def import_file(s: Session, ws_id: int, src: Path, *, style: str | None = None, 
     if kind is None:
         return None, "skipped:không phải file nhạc hoặc ảnh"
     sha = media.sha256_file(src)
-    if s.scalar(select(MusicAsset.id).where(MusicAsset.workspace_id == ws_id, MusicAsset.sha256 == sha)):
-        return None, "duplicate"
+    existing = s.scalar(select(MusicAsset).where(MusicAsset.workspace_id == ws_id, MusicAsset.sha256 == sha))
+    if existing is not None:
+        return existing, "duplicate"
     duration = None
     if kind == "track":
         pr = media.probe(src)
@@ -239,6 +240,7 @@ def scan_inbox(s: Session, ws_id: int, style: str | None = None) -> dict:
     if not root.is_dir():
         raise ValidationFailed(f"Không mở được thư mục {root}", code="music_folder_missing")
     out = {"tracks": 0, "images": 0, "duplicates": 0, "skipped": []}
+    aliases: dict[str, int] = {}     # same picture saved again under a song's name -> still links to that song
     files = sorted(p for p in root.rglob("*") if p.is_file() and p.suffix.lower() in AUDIO_EXT | IMAGE_EXT
                    and len(p.relative_to(root).parts) <= 3)
     known = {(n, b) for n, b in s.execute(select(MusicAsset.original_name, MusicAsset.bytes)
@@ -254,18 +256,21 @@ def scan_inbox(s: Session, ws_id: int, style: str | None = None) -> dict:
             continue
         if outcome == "duplicate":
             out["duplicates"] += 1
+            if a is not None and a.kind == "image":
+                aliases[sc.nfc(f.stem).lower()] = a.id
         elif outcome.startswith("skipped:"):
             out["skipped"].append({"file": f.name, "reason": outcome.split(":", 1)[1]})
         elif a is not None:
             out["tracks" if a.kind == "track" else "images"] += 1
-    out["matched_images"] = match_images(s, ws_id)
+    out["matched_images"] = match_images(s, ws_id, aliases)
     return out
 
 
-def match_images(s: Session, ws_id: int) -> int:
+def match_images(s: Session, ws_id: int, aliases: dict[str, int] | None = None) -> int:
     """A picture saved with the same name as a song (e.g. 'Mưa Đêm.mp3' + 'Mưa Đêm.jpg') becomes that song's picture."""
     rows = list(s.scalars(select(MusicAsset).where(MusicAsset.workspace_id == ws_id)))
     images = {sc.nfc(Path(a.original_name).stem).lower(): a.id for a in rows if a.kind == "image"}
+    images.update(aliases or {})
     n = 0
     for a in rows:
         if a.kind == "track" and a.image_id is None:
