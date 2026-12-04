@@ -16,6 +16,7 @@ from app.api.settings_routes import router as settings_router
 from app.api.audience_routes import router as audience_router
 from app.api.ops_routes import router as ops_router
 from app.api.music_routes import router as music_router
+from app.api.account_routes import router as account_router
 from app.api.research_routes import router as research_router
 from app.api.routes import router
 from app.config import get_settings
@@ -25,7 +26,7 @@ from app.logging_setup import configure_logging
 from app.services.system import recover_after_restart
 
 log = logging.getLogger("growth_os")
-VERSION = "0.12.1"
+VERSION = "0.13.0"
 
 
 @asynccontextmanager
@@ -99,6 +100,7 @@ def create_app() -> FastAPI:
     app.include_router(audience_router)
     app.include_router(ops_router)
     app.include_router(music_router)
+    app.include_router(account_router)
     return app
 
 

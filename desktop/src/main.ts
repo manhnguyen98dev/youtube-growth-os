@@ -17,6 +17,8 @@ import Audience from "./views/Audience.vue";
 import Learning from "./views/Learning.vue";
 import Background from "./views/Background.vue";
 import Music from "./views/Music.vue";
+import NewChannel from "./views/NewChannel.vue";
+import Accounts from "./views/Accounts.vue";
 import "./style.css";
 import { initApi } from "./api";
 
@@ -38,6 +40,8 @@ const router = createRouter({
     { path: "/learning", component: Learning },
     { path: "/background", component: Background },
     { path: "/music", component: Music },
+    { path: "/new-channel", component: NewChannel },
+    { path: "/accounts", component: Accounts },
     { path: "/soon/:name", component: Placeholder, props: true },
   ],
 });

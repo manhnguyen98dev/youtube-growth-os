@@ -283,3 +283,17 @@ official API, so never automated or logged into) and saved into a folder on the 
   Without the key the installer still builds, without update files. On main it creates/updates release v<version>
   with `YouTubeGrowthOS_<ver>_x64-setup.exe` + `latest.json` (notes from RELEASE_NOTES.md). Bump the version for
   every release, or installed apps will not see it.
+
+## 0.13.0 — "Kênh mới" (research first) and per-channel account profiles (2026-12-04)
+- Workspace status `draft`: a channel being researched. The scheduler and notifications only run `active` workspaces.
+- `desktop/src/views/NewChannel.vue` (`/new-channel`): topics + market → create draft → discover competitors → analyze market →
+  generate keywords → channel plan → pick name (YouTube channel-search link per name), description, tags → "Tạo kênh"
+  (accepts the plan, renames the workspace, sets it active) → Google/YouTube checklist + account profile.
+- Launch plan: music niches (`launch.is_music`) get music names/positioning/description from the typed topics; channel
+  keywords fall back to the typed topics (status `unvalidated`) when no keyword has been validated; draft label is never
+  suggested as a name. Checklist adds gmail, backup_manager, recovery.
+- `api/account_routes.py`: GET/PUT `/workspaces/{id}/account-profile` (WorkspaceSetting `account_profile`; strict model,
+  no password field) and GET `/accounts/overview` (all channels, missing items, emails used by several channels).
+  UI: `components/AccountProfile.vue` (wizard + channel page) and `views/Accounts.vue` ("Tài khoản & email").
+- Not automated on purpose: creating Gmail accounts (Google forbids automated sign-up) and channel permissions (no YouTube API).
+- Settings shows the installed version and a "Kiểm tra cập nhật" button that shows the updater's error text.

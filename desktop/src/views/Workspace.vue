@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { api, type DeviceFlow, type EventRow, type MockAccount, type Package, type PubJob, type Workspace } from "../api";
+import AccountProfile from "../components/AccountProfile.vue";
 import { STATE_LABEL, STATE_TONE, VIS_LABEL, fmtTime, shortHash, vnd } from "../format";
 
 const props = defineProps<{ id: number }>();
@@ -145,6 +146,7 @@ const ev = (e: EventRow) => e.to_state ? `${STATE_LABEL[e.from_state ?? ""] ?? "
         </dl>
       </div>
     </div>
+    <AccountProfile :ws-id="ws.id" style="margin-top:14px" />
 
     <div v-if="showForm" class="card" style="margin-top:14px">
       <h2>Gói video mới (phiên bản 1)</h2>

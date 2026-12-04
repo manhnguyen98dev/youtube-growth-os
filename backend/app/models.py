@@ -64,6 +64,7 @@ TS = UTCDateTime()
 
 
 class WorkspaceStatus(str, enum.Enum):
+    draft = "draft"          # still being researched in the "Kênh mới" wizard; no automation runs
     active = "active"
     paused = "paused"
     archived = "archived"

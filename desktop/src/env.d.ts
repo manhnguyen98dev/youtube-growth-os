@@ -9,3 +9,4 @@ interface ImportMetaEnv {
   readonly VITE_LOCAL_API_TOKEN?: string;
   readonly VITE_OPERATOR_NAME?: string;
 }
+declare const __APP_VERSION__: string;

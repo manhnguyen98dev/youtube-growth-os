@@ -1,6 +1,6 @@
 [package]
 name = "youtube-growth-os"
-version = "0.12.1"
+version = "0.13.0"
 description = "YouTube Growth OS AI — local-first multi-channel desktop app"
 edition = "2021"
 

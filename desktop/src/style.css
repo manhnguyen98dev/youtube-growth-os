@@ -23,6 +23,8 @@ button {
   padding: 7px 14px; cursor: pointer;
 }
 button:hover:not(:disabled) { background: var(--surface-2); }
+a.btn { display: inline-flex; align-items: center; text-decoration: none; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); font: inherit; font-size: 14px; }
+a.btn.primary { background: var(--ok); border-color: var(--ok); color: #fff; font-weight: 600; }
 button:disabled { opacity: .45; cursor: not-allowed; }
 button.primary { background: var(--ok); border-color: var(--ok); color: #fff; font-weight: 600; }
 button.danger { color: var(--bad); border-color: var(--bad); }

@@ -17,3 +17,10 @@ export function fmtTime(iso: string | null, tz?: string): string {
 }
 export const shortHash = (h: string) => `${h.slice(0, 8)}…${h.slice(-4)}`;
 export const vnd = (n: number) => new Intl.NumberFormat("vi-VN").format(n) + " ₫";
+
+/** URL-safe slug from a Vietnamese/any name: strips accents, đ → d, a-z0-9 and dashes. */
+export function slugify(s: string): string {
+  const base = s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[đĐ]/g, "d").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+  return base.length >= 2 ? base : `kenh-${base || "moi"}`;
+}

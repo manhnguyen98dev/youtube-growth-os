@@ -23,6 +23,7 @@ class WorkspaceCreate(BaseModel):
     content_strategy: str = Field(default="mixed", pattern=r"^(shorts|long_form|mixed)$")
     daily_youtube_quota_units: int = Field(default=2000, ge=0, le=100_000)
     monthly_ai_budget_vnd: int = Field(default=150_000, ge=0)
+    status: WorkspaceStatus = WorkspaceStatus.active
 
     @field_validator("timezone")
     @classmethod

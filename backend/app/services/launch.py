@@ -19,7 +19,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.errors import AppError, ValidationFailed
-from app.models import WorkspaceSetting
+from app.models import WorkspaceSetting, WorkspaceStatus
 from app.models_keywords import KeywordCandidate
 from app.models_launch import ChannelPlan, ContentIdea, LaunchChecklistItem
 from app.models_research import AudienceInsight, Competitor, MarketBrief
@@ -52,6 +52,22 @@ def _is_vi(lang: str | None) -> bool:
 
 def _cap(s: str) -> str:
     return " ".join(w[:1].upper() + w[1:] for w in s.split())
+
+
+_MUSIC_WORDS = ("nhạc", "music", "lofi", "lo-fi", "chill", "ballad", "bolero", "playlist", "piano", "acoustic", "beat",
+                "remix", "bài hát", "song", "jazz", "edm", "rap", "indie", "ambient", "sleep music", "nhạc không lời")
+
+
+def is_music(seeds: list[str]) -> bool:
+    """Music/playlist niches need different names and copy than explainer channels."""
+    text = " ".join(seeds).lower()
+    return any(w in text for w in _MUSIC_WORDS)
+
+
+def _core(seed: str) -> str:
+    """'nhạc ballad buồn' -> 'Ballad Buồn'; keeps the seed when stripping would leave nothing."""
+    t = re.sub(r"^(nhạc|music|playlist)\s+", "", seed.strip(), flags=re.I).strip()
+    return _cap(t or seed.strip())
 
 
 def _first_cap(s: str) -> str:
@@ -233,9 +249,26 @@ def _cadence(ws, p: dict) -> dict:
 
 def _name_candidates(ws, pillars: list[dict], seeds: list[str], competitor_titles: list[str], lang: str) -> list[dict]:
     vi = _is_vi(lang)
-    core = pillars[0]["name"] if pillars else _cap(seeds[0]) if seeds else ws.name
-    second = pillars[1]["name"] if len(pillars) > 1 else core
-    pats = ([("{a} Dễ Hiểu", "Hứa hẹn rõ ràng: chủ đề chính + lợi ích 'dễ hiểu'"),
+    music = is_music(seeds)
+    if music and seeds:
+        core = _core(seeds[0])
+        second = _core(seeds[1]) if len(seeds) > 1 else core
+    else:
+        core = pillars[0]["name"] if pillars else _cap(seeds[0]) if seeds else ws.name
+        second = pillars[1]["name"] if len(pillars) > 1 else core
+    pats = ([("{a}", "Đúng tên chủ đề người nghe hay tìm"),
+             ("Góc {a}", "Ngắn, dễ nhớ, như một góc nghe nhạc riêng"),
+             ("{a} Radio", "Gợi kênh phát nhạc dài, nghe liên tục"),
+             ("Playlist {a}", "Nói rõ định dạng playlist ngay từ tên"),
+             ("{a} Mỗi Đêm", "Gợi thói quen nghe đều đặn mỗi tối"),
+             ("{a} & {b}", "Bao trùm hai chủ đề bạn chọn")]
+            if vi else
+            [("{a}", "Exactly the topic listeners search for"),
+             ("{a} Radio", "Suggests long, continuous listening"),
+             ("{a} Playlist", "Says the format in the name"),
+             ("The {a} Room", "Short and memorable, a place to listen"),
+             ("{a} Every Night", "Suggests a nightly listening habit"),
+             ("{a} & {b}", "Covers both topics you picked")]) if music else ([("{a} Dễ Hiểu", "Hứa hẹn rõ ràng: chủ đề chính + lợi ích 'dễ hiểu'"),
              ("Góc {a}", "Ngắn, dễ nhớ, gợi một 'góc nhìn' riêng"),
              ("{a} Mỗi Ngày", "Gợi nhịp đăng đều đặn (hợp với Shorts)"),
              ("Hỏi Đáp {a}", "Định vị là kênh trả lời câu hỏi của khán giả"),
@@ -246,7 +279,7 @@ def _name_candidates(ws, pillars: list[dict], seeds: list[str], competitor_title
              ("Daily {a}", "Signals a steady cadence (fits Shorts)"),
              ("{a} Q&A", "Positions the channel as answering audience questions"),
              ("{a} & {b}", "Covers the two strongest content pillars")])
-    names = [(ws.name, "Tên workspace hiện tại" if vi else "Current workspace name")]
+    names = [] if getattr(ws, "status", None) == WorkspaceStatus.draft else [(ws.name, "Tên workspace hiện tại" if vi else "Current workspace name")]
     names += [(pt.format(a=core, b=second), why) for pt, why in pats if not ("{b}" in pt and second == core)]
     comp_tokens = [_tokens(c) for c in competitor_titles]
     out, seen = [], set()
@@ -270,7 +303,7 @@ def _name_candidates(ws, pillars: list[dict], seeds: list[str], competitor_title
     return out
 
 
-def _channel_keywords(kws: list[dict], lang: str) -> dict:
+def _channel_keywords(kws: list[dict], lang: str, seeds: list[str] | None = None) -> dict:
     order = {"passed": 0, "provisional": 1}
     picks = sorted([k for k in kws if k["status"] in order and (k["kind"] == "hashtag" or an.is_keyword_worthy(k["normalized"], lang))],
                    key=lambda k: (order[k["status"]], -k["ranking"]["total"]))
@@ -287,6 +320,14 @@ def _channel_keywords(kws: list[dict], lang: str) -> dict:
                       "relevance_score": (k["youtube_relevance"] or {}).get("score"), "rank_total": k["ranking"]["total"]})
         if len(items) >= 15:
             break
+    if not items:                         # nothing validated yet: start from the topics the user typed (marked as such)
+        for phrase in [x.strip().lower() for x in (seeds or []) if x.strip()][:10]:
+            token = f'"{phrase}"' if " " in phrase else phrase
+            if len(text) + len(token) + 1 > KEYWORDS_LIMIT:
+                break
+            text = (text + " " + token).strip()
+            items.append({"phrase": phrase, "from": "seed_topic", "status": "unvalidated", "keyword_id": None,
+                          "relevance_score": None, "rank_total": 0})
     return {"items": items, "field_text": text, "char_count": len(text), "limit": KEYWORDS_LIMIT,
             "rule": "Chỉ lấy từ khoá/hashtag ĐẠT (hoặc tạm tính) trong bài kiểm tra 10 kết quả; xếp theo điểm tổng hợp M3."}
 
@@ -350,7 +391,9 @@ def _visual_brief(p: dict, pillars: list[dict], lang: str) -> dict:
 
 def _positioning(ws, pillars: list[dict], p: dict, questions: list, name: str, cadence: dict, lang: str) -> dict:
     vi = _is_vi(lang)
-    names = [pl["name"].lower() for pl in pillars[:3]] or [ws.name]
+    seeds = [str(x) for x in (p.get("_seeds") or [])]
+    music = is_music(seeds)
+    names = ([_core(x).lower() for x in seeds[:3]] if music else [pl["name"].lower() for pl in pillars[:3]]) or [ws.name]
     topics = (", ".join(names[:-1]) + (" và " if vi else " and ") + names[-1]) if len(names) > 1 else names[0]
     intent = p.get("intent_mix", {})
     s_med = (intent.get("search_led_candidates") or {}).get("median_ratio") or 0
@@ -369,6 +412,13 @@ def _positioning(ws, pillars: list[dict], p: dict, questions: list, name: str, c
         promise = (f"Mỗi tuần {long_w:g} video dài và {short_w:g} Shorts, mỗi video trả lời trọn vẹn một câu hỏi về {topics}, "
                    "rõ ràng, có nguồn, không giật tít sai sự thật.")
         segment = f"Người xem {ws.market_country} quan tâm {topics}"
+        if music:
+            statement = (f"{name} là kênh nhạc {lang_name} dành cho người nghe tại {ws.market_country} thích {topics}. "
+                         f"Trong {sat.get('channels_active_90d', 0)} kênh cùng chủ đề hoạt động 90 ngày qua, kênh khác biệt bằng "
+                         "playlist dài liền mạch, hình ảnh điện ảnh và bài hát gốc, không cover.")
+            promise = (f"Mỗi tuần {long_w:g} playlist dài và {short_w:g} Shorts, có danh sách bài và mốc thời gian, "
+                       "hợp để thư giãn, làm việc hay đi ngủ.")
+            segment = f"Người nghe {ws.market_country} thích {topics}"
     else:
         diff = ("answering the exact questions viewers search for" if search_led else
                 "telling curiosity-driven stories that still explain the real mechanism")
@@ -379,6 +429,13 @@ def _positioning(ws, pillars: list[dict], p: dict, questions: list, name: str, c
         promise = (f"Every week, {cadence['long_form_per_week']:g} long video(s) and {cadence['shorts_per_week']:g} Shorts, each "
                    f"fully answering one question about {topics}. Clear, sourced, never misleading.")
         segment = f"Viewers in {ws.market_country} interested in {topics}"
+        if music:
+            statement = (f"{name} is a music channel for listeners in {ws.market_country} who love {topics}. "
+                         f"Among {sat.get('channels_active_90d', 0)} channels active in the last 90 days, it stands out with long, "
+                         "seamless playlists, cinematic visuals and original songs, never covers.")
+            promise = (f"Every week, {cadence['long_form_per_week']:g} long playlist(s) and {cadence['shorts_per_week']:g} Shorts, "
+                       "with a tracklist and timestamps, for relaxing, working or sleeping.")
+            segment = f"Listeners in {ws.market_country} who love {topics}"
     return {"statement": statement, "audience_promise": promise, "audience_segment": segment,
             "differentiator": {"kind": "heuristic", "search_led": search_led,
                                "search_led_median_ratio": s_med or None, "recommendation_led_median_ratio": r_med or None},
@@ -386,14 +443,18 @@ def _positioning(ws, pillars: list[dict], p: dict, questions: list, name: str, c
                          "channels_active_90d": sat.get("channels_active_90d"), "concentration": sat.get("concentration")}}
 
 
-def _description(name: str, pos: dict, pillars: list[dict], ckw: dict, cadence: dict, lang: str) -> dict:
+def _description(name: str, pos: dict, pillars: list[dict], ckw: dict, cadence: dict, lang: str, seeds: list[str] | None = None) -> dict:
     vi = _is_vi(lang)
+    if seeds and is_music(seeds):
+        pillars = [{"name": ("Playlist " if vi else "") + _core(x) + ("" if vi else " playlists")} for x in seeds[:5]]
     hashtags = [i["phrase"] for i in ckw["items"] if i["from"] == "hashtag"][:3]
     keywords = [i["phrase"] for i in ckw["items"] if i["from"] == "keyword"][:5]
     lines = [pos["statement"], "", pos["audience_promise"], ""]
     lines.append("Bạn sẽ tìm thấy ở đây:" if vi else "What you'll find here:")
     for pl in pillars[:5]:
         lines.append(f"• {pl['name']}")
+    if not keywords and seeds:
+        keywords = [x.strip().lower() for x in seeds[:5]]
     if keywords:
         lines += ["", ("Chủ đề: " if vi else "Topics: ") + ", ".join(keywords)]
     lines += ["", ("Đăng ký để không bỏ lỡ video mới." if vi else "Subscribe so you don't miss new videos.")]
@@ -421,6 +482,7 @@ def _playlists(pillars: list[dict], lang: str) -> list[dict]:
 
 CHECKLIST = {
     "vi": [
+        ("gmail", "Tài khoản", "Tạo Gmail riêng cho kênh", "Mỗi kênh một Gmail để dễ quản lý và không ảnh hưởng nhau. Tạo tay (Google yêu cầu xác minh số điện thoại), rồi ghi email vào Hồ sơ tài khoản của kênh trong app. Không ghi mật khẩu vào app.", "https://accounts.google.com/signup"),
         ("account", "Tạo kênh", "Tạo kênh hoặc chọn Tài khoản thương hiệu", "Đăng nhập Google, tạo kênh mới (nên dùng Tài khoản thương hiệu để có thể thêm người quản lý).", "https://www.youtube.com/account"),
         ("verify", "Tạo kênh", "Xác minh số điện thoại", "Mở khoá thumbnail tuỳ chỉnh, video dài hơn 15 phút và livestream.", "https://www.youtube.com/verify"),
         ("name", "Thương hiệu", "Chọn tên kênh và handle", "Chọn từ danh sách gợi ý hoặc tự đặt. Tự kiểm tra trùng tên/thương hiệu; app không đăng ký tên.", "https://studio.youtube.com"),
@@ -432,10 +494,13 @@ CHECKLIST = {
         ("upload_defaults", "Cài đặt", "Đặt mặc định tải lên", "Cài đặt → Mặc định tải lên: ngôn ngữ video, danh mục, mẫu mô tả, chế độ hiển thị mặc định = Riêng tư.", "https://studio.youtube.com"),
         ("playlists", "Nội dung", "Tạo danh sách phát theo trụ cột", "Tạo các playlist trong kế hoạch (có thể để trống, thêm video sau).", "https://studio.youtube.com"),
         ("links", "Thông tin kênh", "Thêm liên kết và email liên hệ", "Tuỳ chỉnh → Thông tin cơ bản → Đường liên kết / Thông tin liên hệ.", "https://studio.youtube.com"),
-        ("connect_app", "Kết nối", "Kết nối kênh với app (OAuth)", "Trong app: Workspace → Kết nối YouTube. Bạn chọn đúng kênh đích; app chỉ được quyền bạn cấp.", None),
+        ("backup_manager", "Tài khoản", "Thêm người quản lý dự phòng", "YouTube Studio → Cài đặt → Quyền → Mời: thêm một Gmail dự phòng làm Người quản lý, để không mất kênh nếu Gmail chính gặp sự cố. Ghi lại vào Hồ sơ tài khoản.", "https://studio.youtube.com/channel/UC/settings/permissions"),
+        ("recovery", "Tài khoản", "Bật xác minh 2 bước và thêm email/SĐT khôi phục", "Bảo mật Gmail của kênh: myaccount.google.com → Bảo mật.", "https://myaccount.google.com/security"),
+        ("connect_app", "Kết nối", "Kết nối kênh với app (đăng nhập Google)", "Trong app: mở trang của kênh → Kết nối tài khoản Google → đăng nhập Gmail của kênh → chọn đúng kênh.", None),
         ("first_videos", "Nội dung", "Chọn 3 video đầu tiên từ backlog", "Đánh dấu 'Chọn' ở 3 ý tưởng trong danh sách 30 ý tưởng để đưa sang sản xuất (M5).", None),
     ],
     "en": [
+        ("gmail", "Account", "Create a dedicated Gmail for the channel", "One Gmail per channel keeps channels independent. Create it by hand (Google requires phone verification), then record the address in the channel's Account profile. Never store passwords in the app.", "https://accounts.google.com/signup"),
         ("account", "Create channel", "Create the channel or pick a Brand Account", "Sign in to Google and create a channel (a Brand Account lets you add managers).", "https://www.youtube.com/account"),
         ("verify", "Create channel", "Verify your phone number", "Unlocks custom thumbnails, videos over 15 minutes and live streaming.", "https://www.youtube.com/verify"),
         ("name", "Branding", "Choose the channel name and handle", "Pick from the suggestions or your own. Check name/trademark availability yourself; the app never registers names.", "https://studio.youtube.com"),
@@ -447,7 +512,9 @@ CHECKLIST = {
         ("upload_defaults", "Settings", "Set upload defaults", "Settings → Upload defaults: video language, category, description template, default visibility = Private.", "https://studio.youtube.com"),
         ("playlists", "Content", "Create pillar playlists", "Create the playlists from the plan (they can start empty).", "https://studio.youtube.com"),
         ("links", "Channel info", "Add links and contact email", "Customization → Basic info → Links / Contact info.", "https://studio.youtube.com"),
-        ("connect_app", "Connect", "Connect the channel to the app (OAuth)", "In the app: Workspace → Connect YouTube. You choose the destination channel; the app only gets the scopes you grant.", None),
+        ("backup_manager", "Account", "Add a backup manager", "YouTube Studio → Settings → Permissions → Invite: add a backup Gmail as Manager so the channel survives a lost account. Record it in the Account profile.", "https://studio.youtube.com/channel/UC/settings/permissions"),
+        ("recovery", "Account", "Turn on 2-step verification and recovery email/phone", "Secure the channel's Gmail: myaccount.google.com → Security.", "https://myaccount.google.com/security"),
+        ("connect_app", "Connect", "Connect the channel to the app (Google sign-in)", "In the app: open the channel page → Connect Google account → sign in with the channel's Gmail → pick the right channel.", None),
         ("first_videos", "Content", "Pick the first 3 videos from the backlog", "Mark 3 ideas as 'Selected' in the 30-idea backlog to move them into production (M5).", None),
     ],
 }
@@ -654,14 +721,14 @@ def generate_plan(s: Session, ws_id: int, *, actor: str | None = None, force: bo
     pillars = _pillars(ev, lang, failed_terms)
     cadence = _cadence(ws, ev["p"])
     names = _name_candidates(ws, pillars, ev["seeds"], ev["competitor_titles"], lang)
-    pos = _positioning(ws, pillars, ev["p"], ev["questions"], names[0]["name"], cadence, lang)
+    pos = _positioning(ws, pillars, {**ev["p"], "_seeds": ev["seeds"]}, ev["questions"], names[0]["name"], cadence, lang)
     pos["evidence"]["brief_id"] = ev["brief"].id
-    ckw = _channel_keywords(ev["kws"], lang)
+    ckw = _channel_keywords(ev["kws"], lang, ev["seeds"])
     payload = {
         "disclaimer": DISCLAIMER_VI if _is_vi(lang) else DISCLAIMER_EN,
         "positioning": pos,
         "name_candidates": names,
-        "description": _description(names[0]["name"], pos, pillars, ckw, cadence, lang),
+        "description": _description(names[0]["name"], pos, pillars, ckw, cadence, lang, ev["seeds"]),
         "channel_keywords": ckw,
         "pillars": pillars,
         "exclusions": _exclusions(ev["kws"], lang),

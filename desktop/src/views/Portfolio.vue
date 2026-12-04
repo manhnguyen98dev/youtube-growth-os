@@ -3,10 +3,10 @@ import { onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { api, ApiError } from "../api";
 import { store } from "../store";
-import { vnd } from "../format";
+import { slugify, vnd } from "../format";
 
 interface Item {
-  workspace: { id: number; name: string; market_country: string; language: string; content_strategy: string; monthly_ai_budget_vnd: number; daily_youtube_quota_units: number; timezone: string };
+  workspace: { id: number; name: string; status: string; market_country: string; language: string; content_strategy: string; monthly_ai_budget_vnd: number; daily_youtube_quota_units: number; timezone: string };
   channel: { id: string; title: string; is_mock: boolean } | null;
   awaiting_approval: number; in_production: number; scheduled: number; published: number;
 }
@@ -26,11 +26,6 @@ const MARKETS: [string, string, string][] = [["VN", "vi", "Việt Nam"], ["US", 
   ["KR", "ko", "Hàn Quốc"], ["TH", "th", "Thái Lan"], ["ID", "id", "Indonesia"], ["PH", "en", "Philippines"], ["IN", "en", "Ấn Độ"]];
 const LANGS: [string, string][] = [["vi", "Tiếng Việt"], ["en", "Tiếng Anh"], ["ja", "Tiếng Nhật"], ["ko", "Tiếng Hàn"], ["th", "Tiếng Thái"], ["id", "Tiếng Indonesia"]];
 function onMarket() { const m = MARKETS.find((x) => x[0] === form.value.market_country); if (m) form.value.language = m[1]; }
-function slugify(s: string): string {
-  const base = s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
-  return base.length >= 2 ? base : `kenh-${base || "moi"}`;
-}
 async function addChannel() {
   if (!form.value.name.trim()) return;
   saving.value = true; err.value = "";
@@ -64,10 +59,13 @@ const strategy: Record<string, string> = { shorts: "Shorts", long_form: "Video d
       <h1>Portfolio</h1>
       <p class="sub">Tất cả kênh trong một màn hình. Dữ liệu từng kênh được tách biệt hoàn toàn.</p>
     </div>
-    <button class="primary" @click="showAdd = !showAdd">{{ showAdd ? "Đóng" : "+ Thêm kênh" }}</button>
+    <div class="row" style="gap:8px">
+      <router-link to="/new-channel" class="btn primary">+ Kênh mới (nghiên cứu trước)</router-link>
+      <button @click="showAdd = !showAdd">{{ showAdd ? "Đóng" : "Tạo nhanh" }}</button>
+    </div>
   </div>
-  <div v-if="showAdd || (data && !data.workspaces.length)" class="card addcard">
-    <h2 style="margin-top:0">Thêm kênh</h2>
+  <div v-if="showAdd" class="card addcard">
+    <h2 style="margin-top:0">Tạo nhanh (đã biết rõ chủ đề)</h2>
     <p class="muted small" style="margin-top:0">Mỗi kênh có dữ liệu riêng: đối thủ, từ khoá, kế hoạch, video. Tạo xong app mở trang của kênh, ở đó bấm <b>Kết nối tài khoản Google</b> để đăng nhập Gmail sở hữu kênh YouTube (cần cho đăng video, số liệu kênh). Tìm đối thủ thì không cần đăng nhập.</p>
     <div class="grid addgrid">
       <label>Tên kênh<input v-model="form.name" placeholder="vd: Mưa Đêm Chill" @keyup.enter="addChannel" /></label>
@@ -90,7 +88,8 @@ const strategy: Record<string, string> = { shorts: "Shorts", long_form: "Video d
       <div class="card"><div class="muted">Đang sản xuất</div><div class="stat">{{ data.totals.in_production }}</div></div>
     </div>
     <div class="grid channels">
-      <router-link v-for="it in data.workspaces" :key="it.workspace.id" :to="`/workspaces/${it.workspace.id}`" class="card ch link">
+      <router-link v-for="it in data.workspaces.filter((x) => x.workspace.status !== 'archived')" :key="it.workspace.id"
+        :to="it.workspace.status === 'draft' ? `/new-channel?ws=${it.workspace.id}` : `/workspaces/${it.workspace.id}`" class="card ch link">
         <div class="row" style="justify-content: space-between">
           <h2 style="margin:0">{{ it.workspace.name }}</h2>
           <span class="pill">{{ it.workspace.market_country }} · {{ it.workspace.language }}</span>
@@ -99,6 +98,7 @@ const strategy: Record<string, string> = { shorts: "Shorts", long_form: "Video d
           <span class="mono">{{ it.channel.id }}</span>
           <span v-if="it.channel.is_mock" class="pill mock">MOCK</span>
         </div>
+        <div v-else-if="it.workspace.status === 'draft'" class="chan"><span class="pill warn">Nháp · đang nghiên cứu</span> <span class="muted small">bấm để tiếp tục</span></div>
         <div v-else class="chan"><span class="pill bad">Chưa đăng nhập Google</span> <span class="muted small">bấm để kết nối</span></div>
         <div class="metrics">
           <div><b>{{ it.awaiting_approval }}</b><span>chờ duyệt</span></div>

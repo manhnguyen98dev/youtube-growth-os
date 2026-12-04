@@ -2,6 +2,9 @@
 import { onMounted } from "vue";
 import { store } from "./store";
 import UpdateBanner from "./components/UpdateBanner.vue";
+import { appVersion } from "./version";
+
+const version = appVersion();
 
 const soon: string[][] = [];
 onMounted(() => { store.refresh(); setInterval(() => store.refresh(), 15000); });
@@ -17,6 +20,7 @@ onMounted(() => { store.refresh(); setInterval(() => store.refresh(), 15000); })
           <span v-if="store.pendingApprovals" class="badge">{{ store.pendingApprovals }}</span></router-link>
         <router-link to="/automation" class="nav">Automation Center</router-link>
         <router-link to="/background" class="nav">Thông báo & chạy nền</router-link>
+        <router-link to="/accounts" class="nav">Tài khoản & email</router-link>
         <router-link to="/settings" class="nav">Cài đặt</router-link>
         <div class="group">Nghiên cứu</div>
         <router-link to="/market" class="nav">Market Explorer</router-link>
@@ -30,14 +34,17 @@ onMounted(() => { store.refresh(); setInterval(() => store.refresh(), 15000); })
         <router-link to="/audience" class="nav">Audience Insights</router-link>
         <router-link to="/learning" class="nav">Analytics & Learning</router-link>
         <div class="group">Kênh</div>
-        <router-link v-for="w in store.workspaces" :key="w.id" :to="`/workspaces/${w.id}`" class="nav ws">
+        <router-link v-for="w in store.workspaces.filter((x) => x.status !== 'archived')" :key="w.id"
+          :to="w.status === 'draft' ? `/new-channel?ws=${w.id}` : `/workspaces/${w.id}`" class="nav ws" :class="{ draft: w.status === 'draft' }">
           <span class="dot" :class="{ on: !!w.authorization }"></span>{{ w.name }}
         </router-link>
+        <router-link to="/new-channel" class="nav add">+ Kênh mới</router-link>
         <div v-if="soon.length" class="group">Sắp có</div>
         <router-link v-for="[slug, name, m] in soon" :key="slug" :to="`/soon/${slug}`" class="nav dim">
           {{ name }} <span class="ms">{{ m }}</span></router-link>
       </nav>
       <div v-if="store.paused" class="paused">⏸ Đang tạm dừng toàn hệ thống</div>
+      <div class="ver">Phiên bản {{ version }}</div>
     </aside>
     <main class="main">
       <UpdateBanner />
@@ -63,5 +70,9 @@ nav { display: flex; flex-direction: column; gap: 2px; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: #55534e; flex: none; }
 .dot.on { background: #5cc98d; }
 .paused { margin-top: auto; background: #f0b44c22; color: #f0b44c; padding: 8px 10px; border-radius: 7px; font-size: 12.5px; }
+.nav.draft { font-style: italic; opacity: .7; }
+.nav.add { color: #9a978f; font-size: 13px; }
+.ver { margin-top: auto; font-size: 11px; color: #7d7b75; padding: 8px 10px 0; }
+.paused + .ver { margin-top: 6px; }
 .main { padding: 28px 32px; max-width: 1280px; width: 100%; }
 </style>

@@ -29,8 +29,9 @@ async function install() {
   }
 }
 
-onMounted(() => { setTimeout(check, 8000); timer = window.setInterval(check, 6 * 3600 * 1000); });
-onUnmounted(() => window.clearInterval(timer));
+onMounted(() => { setTimeout(check, 8000); timer = window.setInterval(check, 6 * 3600 * 1000); window.addEventListener("growthos:update-check", onAsk); });
+onUnmounted(() => { window.clearInterval(timer); window.removeEventListener("growthos:update-check", onAsk); });
+const onAsk = () => { hidden.value = false; check(); };
 </script>
 
 <template>

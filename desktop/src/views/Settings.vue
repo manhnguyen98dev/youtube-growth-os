@@ -2,6 +2,23 @@
 import { onMounted, ref } from "vue";
 import { api } from "../api";
 import { store } from "../store";
+import { appVersion } from "../version";
+import { IS_DESKTOP } from "../api";
+
+const version = appVersion();
+const upd = ref<{ state: "idle" | "checking" | "none" | "found" | "error"; text: string }>({ state: "idle", text: "" });
+async function checkUpdate() {
+  if (!IS_DESKTOP) { upd.value = { state: "error", text: "Chỉ kiểm tra được trong app cài trên máy." }; return; }
+  upd.value = { state: "checking", text: "" };
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    const r = await invoke<{ version: string } | null>("update_check");
+    upd.value = r ? { state: "found", text: `Có bản mới ${r.version}. Thanh "Cập nhật" sẽ hiện ở đầu trang.` } : { state: "none", text: "Bạn đang dùng bản mới nhất." };
+    if (r) window.dispatchEvent(new Event("growthos:update-check"));
+  } catch (e) {
+    upd.value = { state: "error", text: `Không kiểm tra được: ${String(e)}. Nếu lỗi nhắc tới chữ ký hoặc pubkey, hãy tải và cài tay bản mới nhất một lần.` };
+  }
+}
 
 interface Item { name: string; label: string; used_for: string; get_url: string; configured: boolean; source: string | null; hint: string | null; env_var: string }
 interface Voice { voice_id: string; name: string; category: string | null; labels: Record<string, string>; preview_url: string | null }
@@ -62,6 +79,16 @@ const SRC: Record<string, string> = { environment: "từ biến môi trường",
   <p class="sub">Các key dùng chung cho mọi kênh. Key không bao giờ hiển thị lại, không ghi vào cơ sở dữ liệu hay log. Nơi lưu: <b>{{ STORE[storeKind] ?? storeKind }}</b>.</p>
   <div v-if="err" class="error">{{ err }}</div>
   <div v-if="info" class="info">{{ info }}</div>
+
+  <div class="card" style="margin-bottom:14px">
+    <h2>Phiên bản</h2>
+    <div class="row" style="gap:12px; flex-wrap: wrap">
+      <span>Đang dùng <b>{{ version }}</b></span>
+      <button :disabled="upd.state === 'checking'" @click="checkUpdate">{{ upd.state === "checking" ? "Đang kiểm tra…" : "Kiểm tra cập nhật" }}</button>
+      <a href="https://github.com/manhnguyen98dev/youtube-growth-os-releases/releases/latest" target="_blank" class="small">Tải bản mới nhất</a>
+    </div>
+    <div v-if="upd.text" class="small" :class="upd.state === 'error' ? 'error' : 'muted'" style="margin-top:8px">{{ upd.text }}</div>
+  </div>
 
   <div class="card">
     <h2>Kết nối dịch vụ</h2>

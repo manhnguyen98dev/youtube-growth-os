@@ -1,3 +1,5 @@
-- Thêm nút "+ Thêm kênh" ở trang Portfolio: nhập tên kênh, thị trường, ngôn ngữ là tạo được kênh mới để tìm đối thủ.
-- Lần đầu mở app khi chưa có kênh nào, form tạo kênh hiện sẵn.
-- Tạo kênh xong app mở ngay trang của kênh, có nút "Kết nối tài khoản Google" để đăng nhập Gmail sở hữu kênh.
+- "Kênh mới": nghiên cứu trước rồi mới tạo kênh. Nhập chủ đề và thị trường, app tìm đối thủ, phân tích thị trường, rồi đề xuất tên kênh, mô tả và tag. Bạn chọn xong mới bấm "Tạo kênh".
+- Kênh nhạc có gợi ý tên và mô tả riêng cho kênh nhạc (Radio, Playlist…), không còn kiểu "Dễ Hiểu".
+- Hồ sơ tài khoản cho từng kênh: Gmail chủ, người quản lý dự phòng, email/SĐT khôi phục, xác minh 2 bước. App không lưu mật khẩu.
+- Trang mới "Tài khoản & email": xem Gmail của tất cả kênh và những gì còn thiếu để không mất kênh.
+- Cài đặt hiện số phiên bản, có nút "Kiểm tra cập nhật".
