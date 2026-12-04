@@ -25,7 +25,7 @@ from app.logging_setup import configure_logging
 from app.services.system import recover_after_restart
 
 log = logging.getLogger("growth_os")
-VERSION = "0.12.0"
+VERSION = "0.12.1"
 
 
 @asynccontextmanager

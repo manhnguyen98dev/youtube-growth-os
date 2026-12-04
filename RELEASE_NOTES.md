@@ -1,3 +1,3 @@
-- App tự báo khi có bản mới, bấm "Cập nhật" là xong.
-- Playlist nhạc: kiểu "Điện ảnh" (ảnh chân thực, chữ nghiêng, thanh phát nhạc chạy thật), thumbnail có danh sách bài.
-- Nút "Tạo ảnh bằng AI (Gemini)" cho playlist.
+- Thêm nút "+ Thêm kênh" ở trang Portfolio: nhập tên kênh, thị trường, ngôn ngữ là tạo được kênh mới để tìm đối thủ.
+- Lần đầu mở app khi chưa có kênh nào, form tạo kênh hiện sẵn.
+- Tạo kênh xong app mở ngay trang của kênh, có nút "Kết nối tài khoản Google" để đăng nhập Gmail sở hữu kênh.
