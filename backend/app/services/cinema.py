@@ -215,7 +215,7 @@ def render_loop(out: Path, *, image: Path | None, scene: str, w: int, h: int, fp
                                 vertical=vertical, tagline=tagline)
     frames = LOOP_S * fps
     proc = subprocess.Popen([media.ffmpeg(), "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
-                             "-s", f"{w}x{h}", "-r", str(fps), "-i", "-", "-vf", "noise=alls=7:allf=t",       # film grain
+                             "-s", f"{w}x{h}", "-r", str(fps), "-i", "-", "-vf", "noise=alls=6",       # film grain
                              "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
                              "-g", str(fps * 2), str(out)],
                             stdin=subprocess.PIPE, stderr=subprocess.PIPE,

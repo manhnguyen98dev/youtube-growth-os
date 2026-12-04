@@ -663,7 +663,7 @@ def build_video(bg: Path, audio: Path, out: Path, chapters: list[dict], total_s:
 
 
 # ------------------------------------------------------------------------------------------------ scenes
-SCENE_VERSION = "s2"          # bump when drawing code changes so cached loop clips are rebuilt
+SCENE_VERSION = "s3"          # bump when drawing code changes so cached loop clips are rebuilt
 
 
 def brand(s: Session, pl: MusicPlaylist) -> str | None:
@@ -791,7 +791,7 @@ def build_scene_video(loops: list[Path], card, audio: Path, out: Path, chapters:
         fl.append(f"[{cur}][wv]overlay={wx}:{wy}:shortest=1[vw]")
         cur = "vw"
     args += ["-filter_complex", ";".join(fl), "-map", f"[{cur}]", "-map", f"{n}:a",
-             "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p", "-r", str(fps),
+             "-c:v", "libx264", "-preset", "veryfast", "-crf", "24" if isinstance(card, cin.Bar) else "22", "-pix_fmt", "yuv420p", "-r", str(fps),
              "-g", str(fps * 4), "-c:a", "copy", "-t", f"{total_s:.3f}", "-movflags", "+faststart", str(out)]
     try:
         _run_with_progress(args, total_s, on_progress)
@@ -944,7 +944,7 @@ def make_shorts(s: Session, ws_id: int, pid: int, count: int = 3, seconds: int =
                        f"[bg][wv]overlay={wx}:{wy}:shortest=1[v1]"]
             r = media._run([media.ffmpeg(), "-y", "-v", "error", "-stream_loop", "-1", "-t", str(seconds + 1), "-i", str(lp),
                             "-i", str(abs_path(a.rel_path)), "-filter_complex", ";".join(fl), "-map", "[v1]",
-                            "-map", "[ao]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p",
+                            "-map", "[ao]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
                             "-r", "30", "-c:a", "aac", "-b:a", "192k", "-t", str(seconds), "-movflags", "+faststart",
                             str(dst)], 600)
             if r.returncode != 0:

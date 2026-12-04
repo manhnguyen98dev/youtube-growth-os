@@ -268,4 +268,4 @@ official API, so never automated or logged into) and saved into a folder on the 
   channel name, numbered tracklist in two rows, inset frame. Shorts use the same look with a 0→100 % bar.
 - Picture: song's own picture, else the playlist picture (`background_id`), else the drawn scene. `photo_prompt` per
   playlist for the user's image tool. `visual` = cinema (default) | scenes | classic.
-- Speed (cloud): ~18 s per song loop + ~0.4x real time for the video.
+- Speed (cloud): ~18 s per song loop + ~0.5x real time for the video; static grain + crf 24 keeps it ~2.7 Mbps (65 min ≈ 1.3 GB).
