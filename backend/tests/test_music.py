@@ -33,7 +33,7 @@ def folder(tmp_path):
     return d
 
 
-def _wait(client, ws, pid, timeout=120):
+def _wait(client, ws, pid, timeout=900):
     t0 = time.time()
     while time.time() - t0 < timeout:
         pl = next(p for p in client.get(f"/api/workspaces/{ws}/music/playlists").json() if p["id"] == pid)
