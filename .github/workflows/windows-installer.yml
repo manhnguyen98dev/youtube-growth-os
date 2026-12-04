@@ -19,7 +19,8 @@ jobs:
     env:
       # in-app updates: the signing key and a token that can publish to the public releases repo
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      TAURI_UPDATER_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
       RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
       RELEASES_REPO: manhnguyen98dev/youtube-growth-os-releases
     defaults:
@@ -95,14 +96,42 @@ jobs:
       - name: Build installer (Tauri → NSIS .exe + .msi)
         working-directory: desktop
         run: |
-          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) {
-            # no signing key yet: still build the installer, just without update files
-            $c = Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
-            $c.bundle.createUpdaterArtifacts = $false
-            [IO.File]::WriteAllText("src-tauri/tauri.conf.json", ($c | ConvertTo-Json -Depth 20), (New-Object Text.UTF8Encoding $false))
-            Write-Host "::warning::TAURI_SIGNING_PRIVATE_KEY is not set: building without in-app update files"
-          }
           npm ci
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY -and $env:RELEASES_TOKEN) {
+            # first run with the releases token: make the update-signing key once and keep it only in repo secrets
+            $pw = -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 32 | ForEach-Object { [char]$_ })
+            Write-Host "::add-mask::$pw"
+            npx tauri signer generate --ci -p $pw -w "$env:RUNNER_TEMP/updater.key" | Out-Null
+            $priv = (Get-Content "$env:RUNNER_TEMP/updater.key" -Raw).Trim()
+            $pub = (Get-Content "$env:RUNNER_TEMP/updater.key.pub" -Raw).Trim()
+            Write-Host "::add-mask::$priv"
+            $env:GH_TOKEN = $env:RELEASES_TOKEN
+            $priv | gh secret set TAURI_SIGNING_PRIVATE_KEY -R $env:GITHUB_REPOSITORY
+            $ok1 = $LASTEXITCODE
+            $pw | gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD -R $env:GITHUB_REPOSITORY
+            $ok2 = $LASTEXITCODE
+            $pub | gh secret set TAURI_UPDATER_PUBKEY -R $env:GITHUB_REPOSITORY
+            if ($ok1 -eq 0 -and $ok2 -eq 0 -and $LASTEXITCODE -eq 0) {
+              "TAURI_SIGNING_PRIVATE_KEY=$priv" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+              "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$pw" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+              "TAURI_UPDATER_PUBKEY=$pub" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+              $env:TAURI_SIGNING_PRIVATE_KEY = $priv; $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = $pw; $env:TAURI_UPDATER_PUBKEY = $pub
+              Write-Host "Created the update-signing key and saved it in repository secrets"
+            } else {
+              Write-Host "::warning::Could not save the signing key (RELEASES_TOKEN needs Secrets: write on this repo)"
+            }
+            Remove-Item "$env:RUNNER_TEMP/updater.key*" -Force
+            Remove-Item Env:GH_TOKEN
+          }
+          $c = Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
+          if ($env:TAURI_SIGNING_PRIVATE_KEY -and $env:TAURI_UPDATER_PUBKEY) {
+            $c.plugins.updater.pubkey = $env:TAURI_UPDATER_PUBKEY
+          } else {
+            # no signing key yet: still build the installer, just without update files
+            $c.bundle.createUpdaterArtifacts = $false
+            Write-Host "::warning::No update-signing key yet: building without in-app update files"
+          }
+          [IO.File]::WriteAllText("$PWD/src-tauri/tauri.conf.json", ($c | ConvertTo-Json -Depth 20), (New-Object Text.UTF8Encoding $false))
           npm run tauri build
 
       - uses: actions/upload-artifact@v4

@@ -276,9 +276,10 @@ official API, so never automated or logged into) and saved into a folder on the 
   8 s after start and every 6 h and shows "Có bản mới … Cập nhật".
 - Feed: `https://github.com/manhnguyen98dev/youtube-growth-os-releases/releases/latest/download/latest.json`
   (public repo with only installers + latest.json; the code repo stays private). Updates are signed (minisign);
-  the public key is in tauri.conf.json, the private key only in the GitHub secret TAURI_SIGNING_PRIVATE_KEY
-  (no password). Lose it and users must reinstall by hand once with a new key.
-- CI: secrets TAURI_SIGNING_PRIVATE_KEY + RELEASES_TOKEN (fine-grained, contents write on the releases repo).
+  the key pair is generated once by CI itself (first run that has RELEASES_TOKEN) and saved only as repo secrets
+  TAURI_SIGNING_PRIVATE_KEY / _PASSWORD / TAURI_UPDATER_PUBKEY; the build injects the public key into tauri.conf.json
+  (committed value is a placeholder). Lose the key and users must reinstall by hand once with a new key.
+- CI: RELEASES_TOKEN = fine-grained PAT with Contents: write on the releases repo and Secrets: write on this repo.
   Without the key the installer still builds, without update files. On main it creates/updates release v<version>
   with `YouTubeGrowthOS_<ver>_x64-setup.exe` + `latest.json` (notes from RELEASE_NOTES.md). Bump the version for
   every release, or installed apps will not see it.
