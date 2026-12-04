@@ -255,3 +255,17 @@ official API, so never automated or logged into) and saved into a folder on the 
   starts; option `visual` = scenes | classic (old single background). Shorts use a vertical scene loop.
   Thumbnail: first song's scene + large title. Speed ≈0.25x real time + ~5 s per song for loops.
 - Migration 0008 adds `music_assets.scene`, `image_id`. Endpoint `GET /api/music/scenes/{key}/preview.jpg`.
+
+## "Điện ảnh" look for playlists (0.11.0, 2026-12-04)
+- Why: compared with the top VN chill-playlist channels (16 thumbnails, 1.5–8.8M views), the flat 2D scenes looked
+  clip-art. Those channels use one cinematic real-looking photo, film grain, serif-italic titles, a numbered tracklist
+  and a music-player bar.
+- `services/cinema.py`: grades the user's photo (cover-fit, desaturate, darken, cool shadows, vignette), 12 s loop
+  with slow push-in, floating dust or rain, film grain (ffmpeg `noise` in the loop encode); overlay with channel name,
+  date, "ĐANG PHÁT 03 / 18", song title in Playfair Display Italic, player rail, song length and prev/pause/next.
+  The moving parts (progress fill, knob, elapsed time) are FFmpeg overlays over the whole video (`_player_filters`).
+- Thumbnail: date, big serif-italic title (option `thumb_title`, default first song), subtitle (`thumb_sub`),
+  channel name, numbered tracklist in two rows, inset frame. Shorts use the same look with a 0→100 % bar.
+- Picture: song's own picture, else the playlist picture (`background_id`), else the drawn scene. `photo_prompt` per
+  playlist for the user's image tool. `visual` = cinema (default) | scenes | classic.
+- Speed (cloud): ~18 s per song loop + ~0.4x real time for the video.

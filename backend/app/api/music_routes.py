@@ -44,6 +44,11 @@ class AssetPatch(BaseModel):
     image_id: int | None = None
 
 
+class PhotoIn(BaseModel):
+    count: int = Field(default=2, ge=1, le=4)
+    prompt: str | None = Field(default=None, max_length=2000)
+
+
 class RightsIn(BaseModel):
     ids: list[int]
 
@@ -133,6 +138,12 @@ def asset_file(ws: int, aid: int, db: DB):
     if not p.resolve().is_relative_to(get_settings().media_root.resolve()) or not p.exists():
         raise NotFound("Không tìm thấy file")
     return FileResponse(p, filename=a.original_name)
+
+
+@router.post("/workspaces/{ws}/music/playlists/{pid}/photos", dependencies=write)
+def make_photos(ws: int, pid: int, body: PhotoIn, db: DB) -> dict:
+    made = mu.generate_photos(db, ws, pid, count=body.count, prompt=body.prompt)
+    return {**_lib(db, ws), "generated": [a.id for a in made]}
 
 
 @router.get("/music/scenes/{key}/preview.jpg")

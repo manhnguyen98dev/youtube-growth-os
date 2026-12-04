@@ -23,6 +23,7 @@ from app.errors import Conflict, NotFound, ValidationFailed
 from app.models import AppSetting, PackageState, VideoPackage, Workspace
 from app.models_music import MusicAsset, MusicPlaylist
 from app.services import media
+from app.services import cinema as cin
 from app.services import scenes as sc
 from app.services import packages as pk
 from app.services.scope import get_scoped, get_workspace
@@ -31,7 +32,7 @@ log = logging.getLogger("growth_os.music")
 AUDIO_EXT = {".mp3", ".wav", ".m4a", ".flac", ".ogg", ".aac"}
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp"}
 MIN_TRACK_S = 20.0
-DEFAULT_OPTIONS = {"crossfade_s": 3.0, "fps": 24, "waveform": True, "show_titles": True, "visual": "scenes", "brand": None}
+DEFAULT_OPTIONS = {"crossfade_s": 3.0, "fps": 24, "waveform": True, "show_titles": True, "visual": "cinema", "brand": None}
 AI_NOTE = "Nhạc trong video được sáng tác với sự hỗ trợ của AI (Suno). Lời bài hát và chủ đề do kênh biên soạn."
 
 # ------------------------------------------------------------------------------------------------ presets
@@ -327,7 +328,13 @@ def library(s: Session, ws_id: int) -> dict:
     return {"folder": get_inbox(s, ws_id), "tracks": tracks, "images": [asset_out(a) for a in rows if a.kind == "image"],
             "summary": {"active_tracks": len(active), "minutes": round(sum(t["duration_s"] or 0 for t in active) / 60, 1),
                         "unconfirmed": sum(1 for t in active if not t["rights_confirmed"])},
-            "presets": presets_out(), "scenes": [{"key": k, "label": v} for k, v in sc.SCENES.items()]}
+            "presets": presets_out(), "scenes": [{"key": k, "label": v} for k, v in sc.SCENES.items()],
+            "ai_photos": _gemini_ready()}
+
+
+def _gemini_ready() -> bool:
+    from app.integrations import gemini_image
+    return gemini_image.configured()
 
 
 def update_asset(s: Session, ws_id: int, aid: int, fields: dict) -> MusicAsset:
@@ -466,8 +473,11 @@ def update_playlist(s: Session, ws_id: int, pid: int, body: dict) -> MusicPlayli
         for k in ("waveform", "show_titles"):
             if k in src:
                 o[k] = bool(src[k])
-        if src.get("visual") in ("scenes", "classic"):
+        if src.get("visual") in ("scenes", "cinema", "classic"):
             o["visual"] = src["visual"]
+        for k in ("thumb_title", "thumb_sub"):
+            if k in src:
+                o[k] = (str(src[k]).strip()[:80] or None) if src[k] is not None else None
         if "brand" in src:
             o["brand"] = (str(src["brand"]).strip()[:60] or None) if src["brand"] is not None else None
         pl.options = o
@@ -523,6 +533,9 @@ def playlist_out(s: Session, pl: MusicPlaylist) -> dict:
             "shorts": [{**x, "url": f"/api/workspaces/{pl.workspace_id}/music/playlists/{pl.id}/file/short-{i}"}
                        for i, x in enumerate(pl.shorts or [])],
             "package_id": pl.package_id, "package_state": pkg.state.value if pkg else None,
+            "photo_prompt": cin.photo_prompt(pl.title.split("|")[0].strip(),
+                                             sc.pick_scene(pl.title + " " + " ".join(a.title for a in tracks[:6]), None,
+                                                           pl.style, 0)),
             "created_at": pl.created_at.isoformat() if pl.created_at else None}
 
 
@@ -650,7 +663,7 @@ def build_video(bg: Path, audio: Path, out: Path, chapters: list[dict], total_s:
 
 
 # ------------------------------------------------------------------------------------------------ scenes
-SCENE_VERSION = "s1"          # bump when drawing code changes so cached loop clips are rebuilt
+SCENE_VERSION = "s2"          # bump when drawing code changes so cached loop clips are rebuilt
 
 
 def brand(s: Session, pl: MusicPlaylist) -> str | None:
@@ -677,6 +690,9 @@ def _image_path(s: Session, a: MusicAsset) -> Path | None:
 
 def scene_plan(s: Session, pl: MusicPlaylist, tracks: list[MusicAsset]) -> list[dict]:
     plan, prev = [], None
+    pbg = s.get(MusicAsset, pl.background_id) if pl.background_id else None
+    pbg_path = abs_path(pbg.rel_path) if pbg and pbg.kind == "image" and abs_path(pbg.rel_path).exists() else None
+    cinema = options(pl).get("visual") == "cinema"
     for i, a in enumerate(tracks):
         key = a.scene or sc.pick_scene(a.title, a.lyrics, a.style or pl.style, i)
         if key == prev and not a.scene and a.image_id is None:      # avoid the same scenery twice in a row
@@ -684,17 +700,30 @@ def scene_plan(s: Session, pl: MusicPlaylist, tracks: list[MusicAsset]) -> list[
             key = rot[(a.id + i) % len(rot)]
         prev = key
         img = _image_path(s, a)
-        plan.append({"track_id": a.id, "scene": key, "seed": a.id * 7919 + pl.id * 31, "image": img,
-                     "image_sha": s.get(MusicAsset, a.image_id).sha256 if img else None})
+        sha = s.get(MusicAsset, a.image_id).sha256 if img else None
+        if img is None and cinema and pbg_path:               # 'Điện ảnh': the playlist photo behind every song
+            img, sha = pbg_path, pbg.sha256
+        plan.append({"track_id": a.id, "scene": key, "seed": a.id * 7919 + pl.id * 31, "image": img, "image_sha": sha})
     return plan
 
 
 def _loop_clip(d: Path, p: dict, *, title: str, brand_name: str | None, index: int | None, total: int | None,
-               w: int, h: int, fps: int, vertical: bool = False, tagline: str | None = None) -> tuple[Path, sc.Card]:
-    key = hashlib.sha1("|".join(map(str, [SCENE_VERSION, p["scene"], p["seed"], p["image_sha"], title, brand_name,
-                                          index, total, w, h, fps, vertical, tagline])).encode()).hexdigest()[:16]
+               w: int, h: int, fps: int, vertical: bool = False, tagline: str | None = None,
+               look: str = "scenes", song_s: float | None = None):
+    key = hashlib.sha1("|".join(map(str, [SCENE_VERSION, look, p["scene"], p["seed"], p["image_sha"], title, brand_name,
+                                          index, total, w, h, fps, vertical, tagline, song_s,
+                                          datetime.now().date() if look == "cinema" else ""])).encode()).hexdigest()[:16]
     out = d / "loops" / f"{key}.mp4"
     out.parent.mkdir(parents=True, exist_ok=True)
+    if look == "cinema":
+        cargs = dict(title=title, channel=brand_name, index=index, total=total, song_s=song_s, vertical=vertical,
+                     tagline=tagline)
+        if out.exists():
+            return out, cin.draw_overlay(w, h, **cargs)[1]
+        tmp = out.with_suffix(".part.mp4")
+        bar = cin.render_loop(tmp, image=p["image"], scene=p["scene"], w=w, h=h, fps=fps, seed=p["seed"], **cargs)
+        tmp.replace(out)
+        return out, bar
     card_args = dict(title=title, channel=brand_name, index=index, total=total, vertical=vertical, tagline=tagline)
     if out.exists():
         light = p["scene"] == "xuan" and p["image"] is None
@@ -706,7 +735,33 @@ def _loop_clip(d: Path, p: dict, *, title: str, brand_name: str | None, index: i
     return out, card
 
 
-def build_scene_video(loops: list[Path], card: sc.Card, audio: Path, out: Path, chapters: list[dict], durations: list[float],
+def _player_filters(cur: str, bar: cin.Bar, chapters: list[dict], durations: list[float], fps: int, knob_idx: int) -> list[str]:
+    """Moving parts of the player for the whole video: progress fill, knob and elapsed time of the current song."""
+    def prog(c: dict, dur: float) -> str:
+        return f"min(1,(t-{c['start']:.3f})/{max(1.0, dur):.3f})"
+    expr = prog(chapters[0], durations[0])
+    for c, dur in list(zip(chapters, durations))[1:]:       # latest start that has passed wins
+        expr = f"if(gte(t,{c['start']:.3f}),{prog(c, dur)},{expr})"
+    fl = [f"color=c=black@0.0:s={bar.w}x{bar.h}:r={fps},format=rgba[pbc]",
+          f"color=c=0xFFF6E6:s={bar.w}x{bar.h}:r={fps},format=rgba[pbf]",
+          f"[pbc][pbf]overlay=x='-{bar.w}+{bar.w}*({expr})':y=0:eval=frame[pb]",
+          f"[{cur}][pb]overlay={bar.x}:{bar.y}:shortest=0:eof_action=pass[pv1]",
+          f"[{knob_idx}:v]format=rgba,loop=loop=-1:size=1:start=0[kn]",
+          f"[pv1][kn]overlay=x='{bar.x}-{bar.knob}/2+{bar.w}*({expr})':y={bar.y}+{bar.h}/2-{bar.knob}/2:eval=frame[pv2]"]
+    font = cin.sc.ASSETS / "BeVietnamPro-SemiBold.ttf"
+    draws = []
+    for i, c in enumerate(chapters):
+        a = c["start"]
+        b = chapters[i + 1]["start"] if i + 1 < len(chapters) else 1e9
+        txt = (f"%{{eif\\:floor((t-{a:.3f})/60)\\:d\\:2}}\\:%{{eif\\:mod(floor(t-{a:.3f}),60)\\:d\\:2}}")
+        draws.append(f"drawtext=fontfile='{media._esc_path(font)}':text='{txt}':fontcolor=0xFFFAF0@0.67:"
+                     f"fontsize={bar.time_size}:x={bar.time_x}-text_w:y={bar.time_y}:"
+                     f"enable='between(t,{a:.3f},{b:.3f})'")
+    fl.append("[pv2]" + ",".join(draws) + "[pv3]")
+    return fl
+
+
+def build_scene_video(loops: list[Path], card, audio: Path, out: Path, chapters: list[dict], durations: list[float],
                       xf: float, total_s: float, o: dict, on_progress=lambda f: None) -> None:
     fps = int(o.get("fps", 24))
     args = [media.ffmpeg(), "-y", "-v", "error"]
@@ -723,7 +778,13 @@ def build_scene_video(loops: list[Path], card: sc.Card, audio: Path, out: Path, 
         else:
             fl.append(f"[{cur}][c{i}]concat=n=2:v=1:a=0[{nxt}]")
         cur = nxt
-    if o.get("waveform", True):
+    if isinstance(card, cin.Bar):
+        knob = out.with_name(out.stem + "-knob.png")
+        cin.knob_png(knob, card.knob)
+        args += ["-i", str(knob)]
+        fl += _player_filters(cur, card, chapters, durations, fps, n + 1)
+        cur = "pv3"
+    elif o.get("waveform", True):
         wx, wy, ww, wh = card.wave
         fl.append(f"[{n}:a]aformat=channel_layouts=mono,showwaves=s={ww}x{wh}:mode=cline:scale=sqrt:rate={fps}:"
                   f"colors=0xFFD58A@0.9[wv]")
@@ -732,7 +793,10 @@ def build_scene_video(loops: list[Path], card: sc.Card, audio: Path, out: Path, 
     args += ["-filter_complex", ";".join(fl), "-map", f"[{cur}]", "-map", f"{n}:a",
              "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p", "-r", str(fps),
              "-g", str(fps * 4), "-c:a", "copy", "-t", f"{total_s:.3f}", "-movflags", "+faststart", str(out)]
-    _run_with_progress(args, total_s, on_progress)
+    try:
+        _run_with_progress(args, total_s, on_progress)
+    finally:
+        out.with_name(out.stem + "-knob.png").unlink(missing_ok=True)
 
 
 def _render_sync(s: Session, pl: MusicPlaylist) -> None:
@@ -758,21 +822,29 @@ def _render_sync(s: Session, pl: MusicPlaylist) -> None:
     real = media.probe(audio).duration or total
     out = d / f"playlist-r{n}.mp4"
     thumb = d / f"thumbnail-r{n}.jpg"
-    if o.get("visual", "scenes") == "scenes":
+    look = o.get("visual", "scenes")
+    if look in ("scenes", "cinema"):
         plan = scene_plan(s, pl, tracks)
         bname = brand(s, pl)
         loops, card = [], None
         for i, (a, p) in enumerate(zip(tracks, plan)):
             lp, card = _loop_clip(d, p, title=a.title, brand_name=bname, index=i + 1, total=len(tracks),
-                                  w=media.LONG_RES[0], h=media.LONG_RES[1], fps=int(o.get("fps", 24)))
+                                  w=media.LONG_RES[0], h=media.LONG_RES[1], fps=int(o.get("fps", 24)),
+                                  look=look, song_s=a.duration_s)
             loops.append(lp)
             prog(0.25, 0.2)((i + 1) / len(tracks))
         durations = [(a.duration_s or 0) for a in tracks]
         durations[-1] = max(durations[-1], real - chapters[-1]["start"])
         build_scene_video(loops, card, audio, out, chapters, durations, xf, real, o, on_progress=prog(0.45, 0.53))
         bg_img = s.get(MusicAsset, pl.background_id) if pl.background_id else None
-        sc.thumbnail(thumb, scene=plan[0]["scene"], seed=plan[0]["seed"], title=pl.title, channel=bname,
-                     image=abs_path(bg_img.rel_path) if bg_img else plan[0]["image"])
+        if look == "cinema":
+            cin.thumbnail(thumb, image=abs_path(bg_img.rel_path) if bg_img else plan[0]["image"], scene=plan[0]["scene"],
+                          seed=plan[0]["seed"], title=o.get("thumb_title") or tracks[0].title,
+                          subtitle=o.get("thumb_sub") or "..." + pl.title.split("|")[0].strip().lower(),
+                          tracks=[a.title for a in tracks], channel=bname)
+        else:
+            sc.thumbnail(thumb, scene=plan[0]["scene"], seed=plan[0]["seed"], title=pl.title, channel=bname,
+                         image=abs_path(bg_img.rel_path) if bg_img else plan[0]["image"])
         pl.chapters = [{**c, "scene": p["scene"]} for c, p in zip(chapters, plan)]
     else:
         bg = _background(s, pl, d)
@@ -842,7 +914,8 @@ def make_shorts(s: Session, ws_id: int, pid: int, count: int = 3, seconds: int =
         raise Conflict("Dựng playlist trước rồi mới cắt Shorts", code="not_rendered")
     tracks = [a for a in _tracks(s, pl) if (a.duration_s or 0) >= seconds + 10][:max(1, min(6, count))]
     d = _pl_dir(pl)
-    scenes_on = options(pl).get("visual", "scenes") == "scenes"
+    look = options(pl).get("visual", "scenes")
+    scenes_on = look in ("scenes", "cinema")
     bg = None if scenes_on else _background(s, pl, d)
     plan = {p["track_id"]: p for p in scene_plan(s, pl, _tracks(s, pl))} if scenes_on else {}
     bname = brand(s, pl) if scenes_on else None
@@ -854,13 +927,21 @@ def make_shorts(s: Session, ws_id: int, pid: int, count: int = 3, seconds: int =
         w, h = media.SHORT_RES
         if scenes_on:
             lp, card = _loop_clip(d, plan[a.id], title=a.title, brand_name=bname, index=None, total=None, w=w, h=h,
-                                  fps=30, vertical=True, tagline="Nghe trọn playlist trên kênh")
-            wx, wy, ww, wh = card.wave
+                                  fps=30, vertical=True, tagline="Nghe trọn playlist trên kênh", look=look,
+                                  song_s=float(seconds) if look == "cinema" else None)
             fl = [f"[0:v]fps=30,format=yuv420p[bg]",
                   f"[1:a]atrim=start={start}:duration={seconds},asetpts=PTS-STARTPTS,afade=t=in:d=1,"
-                  f"afade=t=out:st={seconds - 2}:d=2,loudnorm=I=-14:TP=-1.5,aresample=48000,asplit=2[ao][aw]",
-                  f"[aw]aformat=channel_layouts=mono,showwaves=s={ww}x{wh}:mode=cline:scale=sqrt:rate=30:colors=0xFFD58A@0.9[wv]",
-                  f"[bg][wv]overlay={wx}:{wy}:shortest=1[v1]"]
+                  f"afade=t=out:st={seconds - 2}:d=2,loudnorm=I=-14:TP=-1.5,aresample=48000,asplit=2[ao][aw]"]
+            if isinstance(card, cin.Bar):
+                fl[1] = fl[1].replace("asplit=2[ao][aw]", "anull[ao]")
+                fl += [f"color=c=black@0.0:s={card.w}x{card.h}:r=30,format=rgba[pbc]",
+                       f"color=c=0xFFF6E6:s={card.w}x{card.h}:r=30,format=rgba[pbf]",
+                       f"[pbc][pbf]overlay=x='-{card.w}+{card.w}*min(1,t/{seconds})':y=0:eval=frame[pb]",
+                       f"[bg][pb]overlay={card.x}:{card.y}[v1]"]
+            else:
+                wx, wy, ww, wh = card.wave
+                fl += [f"[aw]aformat=channel_layouts=mono,showwaves=s={ww}x{wh}:mode=cline:scale=sqrt:rate=30:colors=0xFFD58A@0.9[wv]",
+                       f"[bg][wv]overlay={wx}:{wy}:shortest=1[v1]"]
             r = media._run([media.ffmpeg(), "-y", "-v", "error", "-stream_loop", "-1", "-t", str(seconds + 1), "-i", str(lp),
                             "-i", str(abs_path(a.rel_path)), "-filter_complex", ";".join(fl), "-map", "[v1]",
                             "-map", "[ao]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p",
@@ -903,6 +984,30 @@ def make_shorts(s: Session, ws_id: int, pid: int, count: int = 3, seconds: int =
     pl.shorts = out
     s.commit()
     return pl
+
+
+def generate_photos(s: Session, ws_id: int, pid: int, *, count: int = 2, prompt: str | None = None) -> list[MusicAsset]:
+    """Makes `count` playlist photos with Gemini (costs money per image) and adds them to the library."""
+    import tempfile
+
+    from app.integrations import gemini_image
+    pl = get_scoped(s, MusicPlaylist, pid, ws_id)
+    text = (prompt or "").strip() or playlist_out(s, pl)["photo_prompt"]
+    made: list[MusicAsset] = []
+    for i in range(max(1, min(4, count))):
+        data, mime, _model = gemini_image.generate(text)
+        ext = ".jpg" if "jpeg" in mime else ".webp" if "webp" in mime else ".png"
+        name = f"AI {pl.title.split('|')[0].strip()[:60]} {datetime.now().strftime('%H%M%S')}-{i + 1}{ext}"
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td) / f"img{ext}"
+            tmp.write_bytes(data)
+            a, _outcome = import_file(s, ws_id, tmp, source="gemini", original_name=name)
+        if a is not None:
+            if not a.notes:
+                a.notes = f"Tạo bằng Gemini. Prompt: {text[:1500]}"
+                s.commit()
+            made.append(a)
+    return made
 
 
 # ------------------------------------------------------------------------------------------------ approval

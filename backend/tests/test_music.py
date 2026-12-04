@@ -158,3 +158,68 @@ def test_song_scene_and_own_picture(client, two_workspaces, folder):
     assert r.status_code == 422
     assert client.get("/api/music/scenes/dem_sao/preview.jpg").headers["content-type"] == "image/jpeg"
     assert client.get("/api/music/scenes/nope/preview.jpg").status_code == 404
+
+
+def test_cinema_look_renders_with_player_bar(client, two_workspaces, folder):
+    a, _ = two_workspaces
+    client.put(f"/api/workspaces/{a}/music/folder", json={"path": str(folder)})
+    lib = client.post(f"/api/workspaces/{a}/music/scan", json={"style": "chill_buon"}).json()
+    pl = client.post(f"/api/workspaces/{a}/music/playlists", json={"style": "chill_buon", "target_minutes": 60}).json()
+    r = client.patch(f"/api/workspaces/{a}/music/playlists/{pl['id']}",
+                     json={"options": {"visual": "cinema", "fps": 15, "brand": "Mưa Đêm Chill", "thumb_title": "Đến Khi Nào"}})
+    assert r.json()["options"]["visual"] == "cinema" and r.json()["options"]["thumb_title"] == "Đến Khi Nào"
+    assert pl["background_id"] == lib["images"][0]["id"]
+    assert client.post(f"/api/workspaces/{a}/music/playlists/{pl['id']}/render").status_code == 200
+    pl = _wait(client, a, pl["id"])
+    assert pl["status"] == "rendered", pl["error"]
+    assert abs(pl["duration_s"] - 114) < 1.5
+    r = client.post(f"/api/workspaces/{a}/music/playlists/{pl['id']}/shorts", json={"count": 1, "seconds": 15})
+    assert r.status_code == 200, r.text
+
+
+def test_ai_photos_with_gemini_mocked(client, two_workspaces, folder, monkeypatch):
+    import base64
+    import io
+
+    import httpx
+    from PIL import Image
+    a, _ = two_workspaces
+    client.put(f"/api/workspaces/{a}/music/folder", json={"path": str(folder)})
+    client.post(f"/api/workspaces/{a}/music/scan", json={"style": "chill_buon"})
+    pl = client.post(f"/api/workspaces/{a}/music/playlists", json={"style": "chill_buon"}).json()
+    assert "Cinematic" in pl["photo_prompt"] and "no text" in pl["photo_prompt"]
+    lib = client.get(f"/api/workspaces/{a}/music").json()
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    from app.services import secrets
+    monkeypatch.setattr(secrets, "_stored", lambda name: None)
+    assert client.get(f"/api/workspaces/{a}/music").json()["ai_photos"] is False
+    r = client.post(f"/api/workspaces/{a}/music/playlists/{pl['id']}/photos", json={"count": 1})
+    assert r.status_code in (409, 412, 422, 503) and r.json()["error"]["code"] == "gemini_not_configured"
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key-123456")
+    calls = []
+    colors = iter(["#203040", "#405060", "#506070"])
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        calls.append((url, headers, json))
+        buf = io.BytesIO()
+        Image.new("RGB", (64, 36), next(colors)).save(buf, "PNG")
+        if "preview" in url:
+            raise AssertionError("first model should have worked")
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [
+            {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(buf.getvalue()).decode()}}]}}]})
+    monkeypatch.setattr(httpx, "post", fake_post)
+    r = client.post(f"/api/workspaces/{a}/music/playlists/{pl['id']}/photos", json={"count": 2, "prompt": "đêm mưa"})
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert len(out["generated"]) == 2 and len(out["images"]) == len(lib["images"]) + 2
+    assert calls[0][1]["x-goog-api-key"] == "test-key-123456"
+    assert calls[0][2]["generationConfig"]["imageConfig"]["aspectRatio"] == "16:9"
+    img = next(i for i in out["images"] if i["id"] == out["generated"][0])
+    assert img["source"] == "gemini" and "đêm mưa" in img["notes"]
+
+    def quota(url, headers=None, json=None, timeout=None):
+        return httpx.Response(429, json={"error": {"message": "Quota exceeded"}})
+    monkeypatch.setattr(httpx, "post", quota)
+    r = client.post(f"/api/workspaces/{a}/music/playlists/{pl['id']}/photos", json={"count": 1})
+    assert r.status_code == 502 and "hạn mức" in r.json()["error"]["message"]

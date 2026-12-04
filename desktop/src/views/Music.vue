@@ -5,10 +5,10 @@ import WorkspacePicker from "../components/WorkspacePicker.vue";
 import { researchState } from "../research";
 
 interface Asset { id: number; kind: string; title: string; style: string | null; lyrics: string | null; source_url: string | null; original_name: string; duration_s: number | null; status: string; used_in_playlists: number; rights_confirmed: boolean; rights_confirmed_by: string | null; imported_at: string | null; scene: string | null; image_id: number | null; image_prompt: string | null }
-interface Lib { folder: string | null; tracks: Asset[]; images: Asset[]; summary: { active_tracks: number; minutes: number; unconfirmed: number }; presets: { key: string; label: string }[]; scenes: { key: string; label: string }[] }
+interface Lib { folder: string | null; tracks: Asset[]; images: Asset[]; summary: { active_tracks: number; minutes: number; unconfirmed: number }; presets: { key: string; label: string }[]; scenes: { key: string; label: string }[]; ai_photos: boolean }
 interface Chapter { start: number; title: string; track_id: number; scene?: string | null }
 interface Short { track_id: number; title: string; start: number; seconds: number; url: string; package_id: number | null }
-interface Playlist { id: number; title: string; style: string | null; status: string; progress: number; error: string | null; options: { crossfade_s: number; fps: number; waveform: boolean; show_titles: boolean; visual: string; brand: string | null }; background_id: number | null; tracks: Asset[]; track_ids: number[]; planned_duration_s: number; duration_s: number | null; chapters: Chapter[]; render_url: string | null; thumbnail_url: string | null; stale: boolean; seo: { title: string; description: string; tags: string[] }; rights_missing: string[]; shorts: Short[]; package_id: number | null; package_state: string | null }
+interface Playlist { id: number; title: string; style: string | null; status: string; progress: number; error: string | null; options: { crossfade_s: number; fps: number; waveform: boolean; show_titles: boolean; visual: string; brand: string | null; thumb_title?: string | null; thumb_sub?: string | null }; background_id: number | null; tracks: Asset[]; track_ids: number[]; planned_duration_s: number; duration_s: number | null; chapters: Chapter[]; render_url: string | null; thumbnail_url: string | null; stale: boolean; seo: { title: string; description: string; tags: string[] }; rights_missing: string[]; shorts: Short[]; package_id: number | null; package_state: string | null; photo_prompt: string }
 interface Prompts { style: string; exclude: string; songs: { title: string; lyrics_brief: string; structure: string }[]; steps: string[] }
 
 const wsId = computed(() => researchState.workspaceId);
@@ -96,6 +96,15 @@ function move(i: number, d: number) { const ids = [...pl.value!.track_ids]; cons
 function removeTrack(i: number) { const ids = [...pl.value!.track_ids]; ids.splice(i, 1); patchPl({ track_ids: ids }); }
 const addable = computed(() => (lib.value?.tracks ?? []).filter((t) => t.status === "active" && !pl.value?.track_ids.includes(t.id)));
 const addId = ref<number | null>(null);
+const aiCount = ref(2);
+const aiPrompt = ref("");
+const generated = ref<number[]>([]);
+const makePhotos = () => act("ai", async () => {
+  const r = await api.post<Lib & { generated: number[] }>(`/api/workspaces/${wsId.value}/music/playlists/${pl.value!.id}/photos`, { count: aiCount.value, prompt: aiPrompt.value || null });
+  lib.value = r; generated.value = r.generated;
+  info.value = `Đã tạo ${r.generated.length} ảnh. Bấm "Dùng ảnh này" để chọn.`;
+});
+const imgById = (id: number) => lib.value?.images.find((i) => i.id === id);
 const render = () => act("d", async () => { upsert(await api.post<Playlist>(`/api/workspaces/${wsId.value}/music/playlists/${pl.value!.id}/render`)); });
 const shorts = () => act("sh", async () => { upsert(await api.post<Playlist>(`/api/workspaces/${wsId.value}/music/playlists/${pl.value!.id}/shorts`, { count: 3, seconds: 30 })); info.value = "Đã cắt Shorts."; });
 const saveSeo = () => patchPl({ seo: seoEdit.value });
@@ -253,10 +262,30 @@ const delPl = () => act("x", async () => { await api.del(`/api/workspaces/${wsId
             <label class="cbl"><input type="checkbox" class="cb" :checked="pl.options.waveform" @change="patchPl({ options: { waveform: ($event.target as HTMLInputElement).checked } })" />Sóng nhạc</label>
             <label class="cbl"><input type="checkbox" class="cb" :checked="pl.options.show_titles" @change="patchPl({ options: { show_titles: ($event.target as HTMLInputElement).checked } })" />Hiện tên bài</label>
             <label class="cbl">Kiểu hình <select :value="pl.options.visual" style="width:auto;margin-left:6px" @change="patchPl({ options: { visual: ($event.target as HTMLSelectElement).value } })">
-              <option value="scenes">Hoạt hình 2D theo từng bài</option><option value="classic">Một ảnh nền tĩnh</option></select></label>
+              <option value="cinema">Điện ảnh (ảnh thật, chữ nghiêng, thanh phát nhạc)</option><option value="scenes">Hoạt hình 2D theo từng bài</option><option value="classic">Một ảnh nền tĩnh</option></select></label>
             <label class="cbl">Tên kênh hiển thị <input :value="pl.options.brand ?? ''" placeholder="Tên kênh" style="width:150px;margin-left:6px" @change="patchPl({ options: { brand: ($event.target as HTMLInputElement).value || null } })" /></label>
-            <label class="cbl">{{ pl.options.visual === 'classic' ? 'Ảnh nền' : 'Ảnh thumbnail' }} <select :value="pl.background_id ?? ''" style="width:auto;margin-left:6px" @change="patchPl({ background_id: ($event.target as HTMLSelectElement).value ? Number(($event.target as HTMLSelectElement).value) : null })">
-              <option value="">{{ pl.options.visual === 'classic' ? 'Nền chữ tự tạo' : 'Cảnh của bài đầu' }}</option><option v-for="im in lib?.images ?? []" :key="im.id" :value="im.id">{{ im.title }}</option></select></label>
+            <label class="cbl">{{ pl.options.visual === 'scenes' ? 'Ảnh thumbnail' : 'Ảnh nền' }} <select :value="pl.background_id ?? ''" style="width:auto;margin-left:6px" @change="patchPl({ background_id: ($event.target as HTMLSelectElement).value ? Number(($event.target as HTMLSelectElement).value) : null })">
+              <option value="">{{ pl.options.visual === 'classic' ? 'Nền chữ tự tạo' : pl.options.visual === 'cinema' ? 'Chưa có ảnh (dùng cảnh vẽ)' : 'Cảnh của bài đầu' }}</option><option v-for="im in lib?.images ?? []" :key="im.id" :value="im.id">{{ im.title }}</option></select></label>
+          </div>
+          <div v-if="pl.options.visual === 'cinema'" class="cine">
+            <div class="row small">
+              <label class="cbl">Chữ lớn trên thumbnail <input :value="pl.options.thumb_title ?? ''" :placeholder="pl.tracks[0]?.title ?? 'Tên bài đầu'" style="width:200px;margin-left:6px" @change="patchPl({ options: { thumb_title: ($event.target as HTMLInputElement).value || null } })" /></label>
+              <label class="cbl">Dòng phụ <input :value="pl.options.thumb_sub ?? ''" placeholder="...nhạc chill buồn tâm trạng" style="width:240px;margin-left:6px" @change="patchPl({ options: { thumb_sub: ($event.target as HTMLInputElement).value || null } })" /></label>
+            </div>
+            <div v-if="!pl.background_id" class="tiny" style="margin-top:6px;color:var(--warn)">Kiểu Điện ảnh cần một ảnh chân thực. Tạo ảnh bằng prompt dưới đây (ChatGPT, Gemini…), lưu vào thư mục nhạc, bấm Quét ngay ở Thư viện rồi chọn ở ô Ảnh nền.</div>
+            <div class="tiny muted" style="margin-top:6px"><b>Prompt ảnh cho playlist này:</b> {{ pl.photo_prompt }} <button class="mini" @click="copy(pl.photo_prompt)">Chép</button></div>
+            <div class="row small" style="margin-top:8px">
+              <template v-if="lib?.ai_photos">
+                <input v-model="aiPrompt" placeholder="Sửa prompt (để trống = dùng prompt ở trên)" style="flex:1" />
+                <select v-model.number="aiCount" style="width:auto"><option :value="1">1 ảnh</option><option :value="2">2 ảnh</option><option :value="4">4 ảnh</option></select>
+                <button class="primary" :disabled="!!busy" @click="makePhotos">{{ busy === 'ai' ? "Gemini đang vẽ…" : "Tạo ảnh bằng AI (Gemini)" }}</button>
+              </template>
+              <span v-else class="tiny muted">Muốn app tự tạo ảnh: thêm Gemini API key trong <router-link to="/settings">Cài đặt</router-link> (tính phí theo ảnh trên tài khoản Google của bạn).</span>
+            </div>
+            <div v-if="generated.length" class="sgrid">
+              <div v-for="id in generated" :key="id" class="si"><img v-if="imgById(id)" :src="fileUrl(imgById(id)!)" />
+                <button :disabled="pl.background_id === id" @click="patchPl({ background_id: id })">{{ pl.background_id === id ? "Đang dùng" : "Dùng ảnh này" }}</button></div>
+            </div>
           </div>
           <div class="row" style="margin-top:10px">
             <button class="primary" :disabled="!!busy || pl.status === 'rendering'" @click="render">{{ pl.status === "rendering" ? `Đang dựng ${Math.round(pl.progress * 100)}%` : pl.render_url ? "Dựng lại video" : "Dựng video" }}</button>
@@ -340,6 +369,7 @@ tr.off { opacity: .45; }
 .scenes img { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 5px; }
 .thumbmini { display: block; width: 96px; aspect-ratio: 16/9; object-fit: cover; border-radius: 4px; margin-top: 4px; }
 .pk { margin-top: 10px; background: var(--ok-soft); padding: 8px 10px; border-radius: 8px; }
+.cine { margin-top: 10px; padding: 10px; border: 1px dashed var(--line); border-radius: 8px; }
 .bar2 { height: 6px; background: var(--surface-2); border-radius: 99px; margin-top: 10px; overflow: hidden; }
 .bar2 div { height: 100%; background: var(--accent, #2563eb); transition: width .5s; }
 </style>
