@@ -15,6 +15,7 @@ from app.config import get_settings
 from app.errors import NotFound, ValidationFailed
 from app.models_music import MusicAsset
 from app.services import music as mu
+from app.services import scenes as sc
 from app.services.scope import get_scoped, get_workspace
 
 DB = Annotated[Session, Depends(get_session)]
@@ -39,6 +40,8 @@ class AssetPatch(BaseModel):
     source_url: str | None = Field(default=None, max_length=500)
     notes: str | None = Field(default=None, max_length=2000)
     status: str | None = None
+    scene: str | None = Field(default=None, max_length=30)
+    image_id: int | None = None
 
 
 class RightsIn(BaseModel):
@@ -113,7 +116,7 @@ async def upload(ws: int, db: DB, file: UploadFile = File(...), style: str | Non
 
 @router.patch("/workspaces/{ws}/music/assets/{aid}", dependencies=write)
 def patch_asset(ws: int, aid: int, body: AssetPatch, db: DB) -> dict:
-    mu.update_asset(db, ws, aid, body.model_dump(exclude_none=True))
+    mu.update_asset(db, ws, aid, body.model_dump(exclude_unset=True))
     return _lib(db, ws)
 
 
@@ -130,6 +133,21 @@ def asset_file(ws: int, aid: int, db: DB):
     if not p.resolve().is_relative_to(get_settings().media_root.resolve()) or not p.exists():
         raise NotFound("Không tìm thấy file")
     return FileResponse(p, filename=a.original_name)
+
+
+@router.get("/music/scenes/{key}/preview.jpg")
+def scene_preview(key: str):
+    """A still of one drawn scene (no text), cached in the media folder, for the scene picker."""
+    if key not in sc.SCENES:
+        raise NotFound("Không có cảnh này")
+    d = get_settings().media_root / "music" / "scene-previews"
+    d.mkdir(parents=True, exist_ok=True)
+    p = d / f"{key}-{mu.SCENE_VERSION}.jpg"
+    if not p.exists():
+        tmp = p.with_suffix(".part.jpg")
+        sc.still_frame(tmp, scene=key, w=640, h=360, seed=7)
+        tmp.replace(p)
+    return FileResponse(p, media_type="image/jpeg")
 
 
 @router.get("/music/presets")

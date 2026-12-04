@@ -25,7 +25,7 @@ from app.logging_setup import configure_logging
 from app.services.system import recover_after_restart
 
 log = logging.getLogger("growth_os")
-VERSION = "0.9.0-music"
+VERSION = "0.10.0-scenes"
 
 
 @asynccontextmanager

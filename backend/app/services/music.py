@@ -23,6 +23,7 @@ from app.errors import Conflict, NotFound, ValidationFailed
 from app.models import AppSetting, PackageState, VideoPackage, Workspace
 from app.models_music import MusicAsset, MusicPlaylist
 from app.services import media
+from app.services import scenes as sc
 from app.services import packages as pk
 from app.services.scope import get_scoped, get_workspace
 
@@ -30,7 +31,7 @@ log = logging.getLogger("growth_os.music")
 AUDIO_EXT = {".mp3", ".wav", ".m4a", ".flac", ".ogg", ".aac"}
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp"}
 MIN_TRACK_S = 20.0
-DEFAULT_OPTIONS = {"crossfade_s": 3.0, "fps": 24, "waveform": True, "show_titles": True}
+DEFAULT_OPTIONS = {"crossfade_s": 3.0, "fps": 24, "waveform": True, "show_titles": True, "visual": "scenes", "brand": None}
 AI_NOTE = "Nhạc trong video được sáng tác với sự hỗ trợ của AI (Suno). Lời bài hát và chủ đề do kênh biên soạn."
 
 # ------------------------------------------------------------------------------------------------ presets
@@ -257,7 +258,24 @@ def scan_inbox(s: Session, ws_id: int, style: str | None = None) -> dict:
             out["skipped"].append({"file": f.name, "reason": outcome.split(":", 1)[1]})
         elif a is not None:
             out["tracks" if a.kind == "track" else "images"] += 1
+    out["matched_images"] = match_images(s, ws_id)
     return out
+
+
+def match_images(s: Session, ws_id: int) -> int:
+    """A picture saved with the same name as a song (e.g. 'Mưa Đêm.mp3' + 'Mưa Đêm.jpg') becomes that song's picture."""
+    rows = list(s.scalars(select(MusicAsset).where(MusicAsset.workspace_id == ws_id)))
+    images = {sc.nfc(Path(a.original_name).stem).lower(): a.id for a in rows if a.kind == "image"}
+    n = 0
+    for a in rows:
+        if a.kind == "track" and a.image_id is None:
+            iid = images.get(sc.nfc(Path(a.original_name).stem).lower()) or images.get(sc.nfc(a.title).lower())
+            if iid:
+                a.image_id = iid
+                n += 1
+    if n:
+        s.commit()
+    return n
 
 
 def scan_all_inboxes(s: Session) -> int:
@@ -288,6 +306,8 @@ def asset_out(a: MusicAsset, uses: int = 0) -> dict:
     return {"id": a.id, "kind": a.kind, "title": a.title, "style": a.style, "lyrics": a.lyrics, "source": a.source,
             "source_url": a.source_url, "original_name": a.original_name, "duration_s": a.duration_s,
             "bytes": a.bytes, "status": a.status, "notes": a.notes, "used_in_playlists": uses,
+            "scene": a.scene, "image_id": a.image_id,
+            "image_prompt": sc.illustration_prompt(a.title, a.lyrics, a.style, a.scene) if a.kind == "track" else None,
             "rights_confirmed": a.rights_confirmed_at is not None, "rights_confirmed_by": a.rights_confirmed_by,
             "rights_confirmed_at": a.rights_confirmed_at.isoformat() if a.rights_confirmed_at else None,
             "imported_at": a.imported_at.isoformat() if a.imported_at else None}
@@ -302,7 +322,7 @@ def library(s: Session, ws_id: int) -> dict:
     return {"folder": get_inbox(s, ws_id), "tracks": tracks, "images": [asset_out(a) for a in rows if a.kind == "image"],
             "summary": {"active_tracks": len(active), "minutes": round(sum(t["duration_s"] or 0 for t in active) / 60, 1),
                         "unconfirmed": sum(1 for t in active if not t["rights_confirmed"])},
-            "presets": presets_out()}
+            "presets": presets_out(), "scenes": [{"key": k, "label": v} for k, v in sc.SCENES.items()]}
 
 
 def update_asset(s: Session, ws_id: int, aid: int, fields: dict) -> MusicAsset:
@@ -312,6 +332,15 @@ def update_asset(s: Session, ws_id: int, aid: int, fields: dict) -> MusicAsset:
             setattr(a, k, str(fields[k])[:20000] if k == "lyrics" else str(fields[k])[:500])
     if fields.get("status") in ("active", "rejected"):
         a.status = fields["status"]
+    if "scene" in fields:
+        a.scene = fields["scene"] if fields["scene"] in sc.SCENES else None
+    if "image_id" in fields:
+        iid = fields["image_id"]
+        if iid:
+            img = get_scoped(s, MusicAsset, int(iid), ws_id)
+            if img.kind != "image":
+                raise ValidationFailed("Chọn một ảnh", code="not_image")
+        a.image_id = int(iid) if iid else None
     s.commit()
     return a
 
@@ -432,6 +461,10 @@ def update_playlist(s: Session, ws_id: int, pid: int, body: dict) -> MusicPlayli
         for k in ("waveform", "show_titles"):
             if k in src:
                 o[k] = bool(src[k])
+        if src.get("visual") in ("scenes", "classic"):
+            o["visual"] = src["visual"]
+        if "brand" in src:
+            o["brand"] = (str(src["brand"]).strip()[:60] or None) if src["brand"] is not None else None
         pl.options = o
     if body.get("seo") is not None:
         seo = dict(pl.seo or {})
@@ -449,6 +482,7 @@ def signature(s: Session, pl: MusicPlaylist) -> str:
     bg = s.get(MusicAsset, pl.background_id) if pl.background_id else None
     o = options(pl)
     blob = "|".join([",".join(a.sha256 for a in _tracks(s, pl)), ",".join(a.title for a in _tracks(s, pl)),
+                     ",".join(f"{a.scene}:{a.image_id}" for a in _tracks(s, pl)), brand(s, pl) or "",
                      bg.sha256 if bg else "-", repr(sorted(o.items())), pl.title])
     return hashlib.sha256(blob.encode()).hexdigest()
 
@@ -610,6 +644,92 @@ def build_video(bg: Path, audio: Path, out: Path, chapters: list[dict], total_s:
         still.unlink(missing_ok=True)
 
 
+# ------------------------------------------------------------------------------------------------ scenes
+SCENE_VERSION = "s1"          # bump when drawing code changes so cached loop clips are rebuilt
+
+
+def brand(s: Session, pl: MusicPlaylist) -> str | None:
+    """Channel name shown in the video: the user's choice, else the connected channel's title."""
+    o = pl.options or {}
+    if o.get("brand"):
+        return o["brand"]
+    from app.models import ChannelAuthorization
+    auth = s.scalar(select(ChannelAuthorization).where(ChannelAuthorization.workspace_id == pl.workspace_id)
+                    .order_by(ChannelAuthorization.id.desc()))
+    title = getattr(auth, "channel_title", None) if auth else None
+    if title and not title.startswith("[MOCK]"):
+        return title
+    return None
+
+
+def _image_path(s: Session, a: MusicAsset) -> Path | None:
+    if not a.image_id:
+        return None
+    img = s.get(MusicAsset, a.image_id)
+    p = abs_path(img.rel_path) if img and img.kind == "image" else None
+    return p if p and p.exists() else None
+
+
+def scene_plan(s: Session, pl: MusicPlaylist, tracks: list[MusicAsset]) -> list[dict]:
+    plan, prev = [], None
+    for i, a in enumerate(tracks):
+        key = a.scene or sc.pick_scene(a.title, a.lyrics, a.style or pl.style, i)
+        if key == prev and not a.scene and a.image_id is None:      # avoid the same scenery twice in a row
+            rot = [k for k in sc.SCENES if k != prev and k != "xuan"]
+            key = rot[(a.id + i) % len(rot)]
+        prev = key
+        img = _image_path(s, a)
+        plan.append({"track_id": a.id, "scene": key, "seed": a.id * 7919 + pl.id * 31, "image": img,
+                     "image_sha": s.get(MusicAsset, a.image_id).sha256 if img else None})
+    return plan
+
+
+def _loop_clip(d: Path, p: dict, *, title: str, brand_name: str | None, index: int | None, total: int | None,
+               w: int, h: int, fps: int, vertical: bool = False, tagline: str | None = None) -> tuple[Path, sc.Card]:
+    key = hashlib.sha1("|".join(map(str, [SCENE_VERSION, p["scene"], p["seed"], p["image_sha"], title, brand_name,
+                                          index, total, w, h, fps, vertical, tagline])).encode()).hexdigest()[:16]
+    out = d / "loops" / f"{key}.mp4"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    card_args = dict(title=title, channel=brand_name, index=index, total=total, vertical=vertical, tagline=tagline)
+    if out.exists():
+        light = p["scene"] == "xuan" and p["image"] is None
+        _, card = sc.draw_overlay(w, h, light=light, **card_args)
+        return out, card
+    tmp = out.with_suffix(".part.mp4")
+    card = sc.render_loop(tmp, scene=p["scene"], w=w, h=h, fps=fps, seed=p["seed"], image=p["image"], **card_args)
+    tmp.replace(out)
+    return out, card
+
+
+def build_scene_video(loops: list[Path], card: sc.Card, audio: Path, out: Path, chapters: list[dict], durations: list[float],
+                      xf: float, total_s: float, o: dict, on_progress=lambda f: None) -> None:
+    fps = int(o.get("fps", 24))
+    args = [media.ffmpeg(), "-y", "-v", "error"]
+    for lp, dur in zip(loops, durations):
+        args += ["-stream_loop", "-1", "-t", f"{dur + 0.5:.3f}", "-i", str(lp)]
+    n = len(loops)
+    args += ["-i", str(audio)]
+    fl = [f"[{i}:v]trim=duration={durations[i]:.3f},setpts=PTS-STARTPTS,fps={fps},format=yuv420p[c{i}]" for i in range(n)]
+    cur = "c0"
+    for i in range(1, n):
+        nxt = f"x{i}"
+        if xf > 0:
+            fl.append(f"[{cur}][c{i}]xfade=transition=fade:duration={xf:.3f}:offset={chapters[i]['start']:.3f}[{nxt}]")
+        else:
+            fl.append(f"[{cur}][c{i}]concat=n=2:v=1:a=0[{nxt}]")
+        cur = nxt
+    if o.get("waveform", True):
+        wx, wy, ww, wh = card.wave
+        fl.append(f"[{n}:a]aformat=channel_layouts=mono,showwaves=s={ww}x{wh}:mode=cline:scale=sqrt:rate={fps}:"
+                  f"colors=0xFFD58A@0.9[wv]")
+        fl.append(f"[{cur}][wv]overlay={wx}:{wy}:shortest=1[vw]")
+        cur = "vw"
+    args += ["-filter_complex", ";".join(fl), "-map", f"[{cur}]", "-map", f"{n}:a",
+             "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p", "-r", str(fps),
+             "-g", str(fps * 4), "-c:a", "copy", "-t", f"{total_s:.3f}", "-movflags", "+faststart", str(out)]
+    _run_with_progress(args, total_s, on_progress)
+
+
 def _render_sync(s: Session, pl: MusicPlaylist) -> None:
     tracks = _tracks(s, pl)
     if not tracks:
@@ -631,11 +751,29 @@ def _render_sync(s: Session, pl: MusicPlaylist) -> None:
     audio = d / f"audio-r{n}.m4a"
     build_audio([abs_path(a.rel_path) for a in tracks], audio, xf, total, prog(0.0, 0.25))
     real = media.probe(audio).duration or total
-    bg = _background(s, pl, d)
     out = d / f"playlist-r{n}.mp4"
-    build_video(bg, audio, out, chapters, real, o, on_progress=prog(0.25, 0.72))
     thumb = d / f"thumbnail-r{n}.jpg"
-    media.thumbnail(thumb, bg, pl.title.split("|")[0].strip())
+    if o.get("visual", "scenes") == "scenes":
+        plan = scene_plan(s, pl, tracks)
+        bname = brand(s, pl)
+        loops, card = [], None
+        for i, (a, p) in enumerate(zip(tracks, plan)):
+            lp, card = _loop_clip(d, p, title=a.title, brand_name=bname, index=i + 1, total=len(tracks),
+                                  w=media.LONG_RES[0], h=media.LONG_RES[1], fps=int(o.get("fps", 24)))
+            loops.append(lp)
+            prog(0.25, 0.2)((i + 1) / len(tracks))
+        durations = [(a.duration_s or 0) for a in tracks]
+        durations[-1] = max(durations[-1], real - chapters[-1]["start"])
+        build_scene_video(loops, card, audio, out, chapters, durations, xf, real, o, on_progress=prog(0.45, 0.53))
+        bg_img = s.get(MusicAsset, pl.background_id) if pl.background_id else None
+        sc.thumbnail(thumb, scene=plan[0]["scene"], seed=plan[0]["seed"], title=pl.title, channel=bname,
+                     image=abs_path(bg_img.rel_path) if bg_img else plan[0]["image"])
+        pl.chapters = [{**c, "scene": p["scene"]} for c, p in zip(chapters, plan)]
+    else:
+        bg = _background(s, pl, d)
+        build_video(bg, audio, out, chapters, real, o, on_progress=prog(0.25, 0.72))
+        media.thumbnail(thumb, bg, pl.title.split("|")[0].strip())
+        pl.chapters = chapters
     for old in d.glob("*-r*.*"):                       # keep only the newest render
         if not old.name.endswith(f"-r{n}{old.suffix}"):
             old.unlink(missing_ok=True)
@@ -643,7 +781,6 @@ def _render_sync(s: Session, pl: MusicPlaylist) -> None:
     pl.render_rel, pl.render_sha256 = _rel(out), media.sha256_file(out)
     pl.thumbnail_rel = _rel(thumb)
     pl.duration_s = round(media.probe(out).duration or real, 2)
-    pl.chapters = chapters
     pl.render_count = n
     pl.render_signature = signature(s, pl)
     pl.shorts = []
@@ -700,13 +837,36 @@ def make_shorts(s: Session, ws_id: int, pid: int, count: int = 3, seconds: int =
         raise Conflict("Dựng playlist trước rồi mới cắt Shorts", code="not_rendered")
     tracks = [a for a in _tracks(s, pl) if (a.duration_s or 0) >= seconds + 10][:max(1, min(6, count))]
     d = _pl_dir(pl)
-    bg = _background(s, pl, d)
+    scenes_on = options(pl).get("visual", "scenes") == "scenes"
+    bg = None if scenes_on else _background(s, pl, d)
+    plan = {p["track_id"]: p for p in scene_plan(s, pl, _tracks(s, pl))} if scenes_on else {}
+    bname = brand(s, pl) if scenes_on else None
     font = media.font_path()
     out = []
     for i, a in enumerate(tracks):
         start = round(min(max(0.0, (a.duration_s or 0) * 0.35), (a.duration_s or 0) - seconds - 2), 2)
         dst = d / f"short-{i}-r{pl.render_count}.mp4"
         w, h = media.SHORT_RES
+        if scenes_on:
+            lp, card = _loop_clip(d, plan[a.id], title=a.title, brand_name=bname, index=None, total=None, w=w, h=h,
+                                  fps=30, vertical=True, tagline="Nghe trọn playlist trên kênh")
+            wx, wy, ww, wh = card.wave
+            fl = [f"[0:v]fps=30,format=yuv420p[bg]",
+                  f"[1:a]atrim=start={start}:duration={seconds},asetpts=PTS-STARTPTS,afade=t=in:d=1,"
+                  f"afade=t=out:st={seconds - 2}:d=2,loudnorm=I=-14:TP=-1.5,aresample=48000,asplit=2[ao][aw]",
+                  f"[aw]aformat=channel_layouts=mono,showwaves=s={ww}x{wh}:mode=cline:scale=sqrt:rate=30:colors=0xFFD58A@0.9[wv]",
+                  f"[bg][wv]overlay={wx}:{wy}:shortest=1[v1]"]
+            r = media._run([media.ffmpeg(), "-y", "-v", "error", "-stream_loop", "-1", "-t", str(seconds + 1), "-i", str(lp),
+                            "-i", str(abs_path(a.rel_path)), "-filter_complex", ";".join(fl), "-map", "[v1]",
+                            "-map", "[ao]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p",
+                            "-r", "30", "-c:a", "aac", "-b:a", "192k", "-t", str(seconds), "-movflags", "+faststart",
+                            str(dst)], 600)
+            if r.returncode != 0:
+                raise media.MediaError(f"Cắt Shorts lỗi: {r.stderr.strip()[-400:]}", code="short_failed")
+            prev = next((x for x in pl.shorts or [] if x.get("track_id") == a.id), {})
+            out.append({"track_id": a.id, "title": a.title, "start": start, "seconds": seconds, "rel": _rel(dst),
+                        "sha256": media.sha256_file(dst), "package_id": prev.get("package_id")})
+            continue
         fl = [f"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1,format=yuv420p[bg]",
               f"[1:a]atrim=start={start}:duration={seconds},asetpts=PTS-STARTPTS,afade=t=in:d=1,"
               f"afade=t=out:st={seconds - 2}:d=2,loudnorm=I=-14:TP=-1.5,aresample=48000,asplit=2[ao][aw]",

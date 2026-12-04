@@ -11,3 +11,4 @@ APScheduler==3.11.3
 python-multipart==0.0.34
 keyring==25.7.0
 tzdata==2026.6        # time zones on Windows (zoneinfo has no system database there)
+Pillow==11.3.0

@@ -40,6 +40,8 @@ class MusicAsset(Base):
     bytes: Mapped[int] = mapped_column(BigInteger, default=0)
     duration_s: Mapped[float | None] = mapped_column(Float)
     status: Mapped[str] = mapped_column(String(20), default="active", index=True)   # active | rejected
+    scene: Mapped[str | None] = mapped_column(String(30))                 # drawn scene key; None = pick from title
+    image_id: Mapped[int | None] = mapped_column(Integer)                 # own picture for this song (music_assets.id)
     rights_confirmed_by: Mapped[str | None] = mapped_column(String(100))
     rights_confirmed_at: Mapped[datetime | None] = mapped_column(TS)
     notes: Mapped[str | None] = mapped_column(Text)

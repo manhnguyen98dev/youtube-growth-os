@@ -241,3 +241,17 @@ official API, so never automated or logged into) and saved into a folder on the 
 - Render speed (4 cloud cores): ~0.27x real time (a 65-min playlist ≈ 17 min).
 - UI: `views/Music.vue` (sidebar "Playlist nhạc"): library, Suno prompts, playlists.
 - Tests: `tests/test_music.py` (real FFmpeg).
+
+## Animated 2D scenes for playlists (0.10.0, 2026-12-04)
+- `services/scenes.py` (Pillow, procedural, no external art): 5 flat 2D scenes (rainy city night, starry hills,
+  countryside sunset, Tết apricot + lanterns, lofi room) with seamless 12 s motion loops (rain, petals, twinkling
+  stars + shooting star, birds, steam, fireflies, swaying lanterns). Scene is picked per song from title/lyrics
+  keywords, else rotated by style, never the same drawn scene twice in a row; user can override per song.
+- A picture with the same file name as a song (or chosen in "Hình ảnh từng bài") replaces the drawing and gets a
+  slow breathing zoom + the particle layer. Per-song copy-paste 2D illustration prompts (no text/logos/real people).
+- Fonts (OFL, bundled in `app/assets/fonts`): Be Vietnam Pro (titles/UI), Dancing Script (channel name), Pacifico.
+  Frosted now-playing card with waveform inside it, channel mark; option `brand` (else the connected channel title).
+- Video: one cached loop per song (`<playlist dir>/loops/`, key includes SCENE_VERSION), chained `xfade` at chapter
+  starts; option `visual` = scenes | classic (old single background). Shorts use a vertical scene loop.
+  Thumbnail: first song's scene + large title. Speed ≈0.25x real time + ~5 s per song for loops.
+- Migration 0008 adds `music_assets.scene`, `image_id`. Endpoint `GET /api/music/scenes/{key}/preview.jpg`.

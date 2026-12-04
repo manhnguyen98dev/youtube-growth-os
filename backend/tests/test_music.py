@@ -128,3 +128,33 @@ def test_restart_marks_unfinished_render_failed(session, two_workspaces, folder)
     assert recover_long_runs(session)["music_renders"] == 1
     session.refresh(pl)
     assert pl.status == "failed" and "Dựng lại" in pl.error
+
+
+def test_scene_picking_and_image_prompt():
+    from app.services import scenes as sc
+    assert sc.pick_scene("Mưa Đêm Phố Cũ", None, "chill_buon", 0) == "mua_dem"
+    assert sc.pick_scene("Tết Về Quê", None, None, 0) == "xuan"
+    assert sc.pick_scene("Ly Cà Phê Nguội", None, None, 0) == "phong_lofi"
+    assert sc.pick_scene("Người Cũ", None, "lofi_ngu", 1) in sc.SCENES
+    p = sc.illustration_prompt("Mưa Đêm", None, None)
+    assert "2D" in p and "no text" in p and "rain" in p
+
+
+def test_song_scene_and_own_picture(client, two_workspaces, folder):
+    a, b = two_workspaces
+    shutil.copy(folder / "nen.jpg", folder / "Người Cũ (1).jpg")       # same name as a song -> linked to it
+    client.put(f"/api/workspaces/{a}/music/folder", json={"path": str(folder)})
+    lib = client.post(f"/api/workspaces/{a}/music/scan", json={}).json()
+    t = {x["title"]: x for x in lib["tracks"]}
+    assert t["Người Cũ"]["image_id"] and not t["Mưa Đêm Phố Cũ"]["image_id"]
+    assert t["Mưa Đêm Phố Cũ"]["image_prompt"] and lib["scenes"]
+    aid = t["Mưa Đêm Phố Cũ"]["id"]
+    r = client.patch(f"/api/workspaces/{a}/music/assets/{aid}", json={"scene": "xuan", "image_id": t["Người Cũ"]["image_id"]})
+    x = next(y for y in r.json()["tracks"] if y["id"] == aid)
+    assert x["scene"] == "xuan" and x["image_id"] == t["Người Cũ"]["image_id"]
+    r = client.patch(f"/api/workspaces/{a}/music/assets/{aid}", json={"image_id": None})
+    assert next(y for y in r.json()["tracks"] if y["id"] == aid)["image_id"] is None
+    r = client.patch(f"/api/workspaces/{a}/music/assets/{aid}", json={"image_id": t["Người Cũ"]["id"]})
+    assert r.status_code == 422
+    assert client.get("/api/music/scenes/dem_sao/preview.jpg").headers["content-type"] == "image/jpeg"
+    assert client.get("/api/music/scenes/nope/preview.jpg").status_code == 404

@@ -4,7 +4,7 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 hidden = (collect_submodules("app") + collect_submodules("uvicorn") + collect_submodules("keyring.backends")
           + collect_submodules("apscheduler") + ["tzdata"])
-datas = [("alembic", "alembic"), ("alembic.ini", ".")] + collect_data_files("tzdata")
+datas = [("alembic", "alembic"), ("alembic.ini", "."), ("app/assets", "app/assets")] + collect_data_files("tzdata")
 
 a = Analysis(["app/serve.py"], pathex=["."], hiddenimports=hidden, datas=datas,
              excludes=["pytest", "tkinter", "psycopg"], noarchive=False)
