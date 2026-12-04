@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted } from "vue";
 import { store } from "./store";
+import UpdateBanner from "./components/UpdateBanner.vue";
 
 const soon: string[][] = [];
 onMounted(() => { store.refresh(); setInterval(() => store.refresh(), 15000); });
@@ -39,6 +40,7 @@ onMounted(() => { store.refresh(); setInterval(() => store.refresh(), 15000); })
       <div v-if="store.paused" class="paused">⏸ Đang tạm dừng toàn hệ thống</div>
     </aside>
     <main class="main">
+      <UpdateBanner />
       <div v-if="store.error" class="error">{{ store.error }}</div>
       <router-view @changed="store.refresh()" />
     </main>

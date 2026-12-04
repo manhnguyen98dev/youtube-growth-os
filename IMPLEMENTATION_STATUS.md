@@ -269,3 +269,16 @@ official API, so never automated or logged into) and saved into a folder on the 
 - Picture: song's own picture, else the playlist picture (`background_id`), else the drawn scene. `photo_prompt` per
   playlist for the user's image tool. `visual` = cinema (default) | scenes | classic.
 - Speed (cloud): ~18 s per song loop + ~0.5x real time for the video; static grain + crf 24 keeps it ~2.7 Mbps (65 min ≈ 1.3 GB).
+
+## In-app updates (0.12.0, 2026-12-04)
+- `tauri-plugin-updater`: Rust commands `update_check` / `update_install` (download, stop the backend sidecar so
+  its files can be replaced, run the NSIS installer in passive mode, restart). `components/UpdateBanner.vue` checks
+  8 s after start and every 6 h and shows "Có bản mới … Cập nhật".
+- Feed: `https://github.com/manhnguyen98dev/youtube-growth-os-releases/releases/latest/download/latest.json`
+  (public repo with only installers + latest.json; the code repo stays private). Updates are signed (minisign);
+  the public key is in tauri.conf.json, the private key only in the GitHub secret TAURI_SIGNING_PRIVATE_KEY
+  (no password). Lose it and users must reinstall by hand once with a new key.
+- CI: secrets TAURI_SIGNING_PRIVATE_KEY + RELEASES_TOKEN (fine-grained, contents write on the releases repo).
+  Without the key the installer still builds, without update files. On main it creates/updates release v<version>
+  with `YouTubeGrowthOS_<ver>_x64-setup.exe` + `latest.json` (notes from RELEASE_NOTES.md). Bump the version for
+  every release, or installed apps will not see it.

@@ -15,7 +15,13 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
+    env:
+      # in-app updates: the signing key and a token that can publish to the public releases repo
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+      RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+      RELEASES_REPO: manhnguyen98dev/youtube-growth-os-releases
     defaults:
       run:
         shell: pwsh
@@ -89,6 +95,13 @@ jobs:
       - name: Build installer (Tauri → NSIS .exe + .msi)
         working-directory: desktop
         run: |
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) {
+            # no signing key yet: still build the installer, just without update files
+            $c = Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
+            $c.bundle.createUpdaterArtifacts = $false
+            [IO.File]::WriteAllText("src-tauri/tauri.conf.json", ($c | ConvertTo-Json -Depth 20), (New-Object Text.UTF8Encoding $false))
+            Write-Host "::warning::TAURI_SIGNING_PRIVATE_KEY is not set: building without in-app update files"
+          }
           npm ci
           npm run tauri build
 
@@ -107,3 +120,30 @@ jobs:
           files: |
             desktop/src-tauri/target/release/bundle/nsis/*.exe
             desktop/src-tauri/target/release/bundle/msi/*.msi
+
+      - name: Publish for the in-app updater (main only)
+        if: github.ref == 'refs/heads/main' && env.RELEASES_TOKEN != '' && env.TAURI_SIGNING_PRIVATE_KEY != ''
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          $ver = (Get-Content desktop/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $exe = Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          $sig = (Get-Content "$($exe.FullName).sig" -Raw).Trim()
+          $name = "YouTubeGrowthOS_${ver}_x64-setup.exe"
+          Copy-Item $exe.FullName $name
+          $notes = if (Test-Path RELEASE_NOTES.md) { (Get-Content RELEASE_NOTES.md -Raw -Encoding utf8).Trim() } else { "Bản $ver" }
+          $feed = [ordered]@{
+            version = $ver
+            notes = $notes
+            pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = @{ "windows-x86_64" = @{ signature = $sig; url = "https://github.com/$env:RELEASES_REPO/releases/download/v$ver/$name" } }
+          }
+          [IO.File]::WriteAllText("latest.json", ($feed | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding $false))
+          gh release view "v$ver" -R $env:RELEASES_REPO *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create "v$ver" -R $env:RELEASES_REPO --title "YouTube Growth OS $ver" --notes $notes
+            if ($LASTEXITCODE -ne 0) { Write-Host "::warning::Could not create the release (is the releases repo created with a README?)"; exit 0 }
+          }
+          gh release upload "v$ver" $name latest.json -R $env:RELEASES_REPO --clobber
+          if ($LASTEXITCODE -ne 0) { Write-Host "::warning::Could not upload the update files"; exit 0 }
+          Write-Host "Published $ver for in-app updates"

@@ -1,0 +1,3 @@
+- App tự báo khi có bản mới, bấm "Cập nhật" là xong.
+- Playlist nhạc: kiểu "Điện ảnh" (ảnh chân thực, chữ nghiêng, thanh phát nhạc chạy thật), thumbnail có danh sách bài.
+- Nút "Tạo ảnh bằng AI (Gemini)" cho playlist.

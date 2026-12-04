@@ -4,6 +4,8 @@
 //! - Closing the window hides it to the system tray so background work (reports, backups, refresh) keeps running.
 //! - Tray: open, pause/resume all automation, start with Windows, quit.
 //! - Single instance: launching the app again focuses the existing window.
+//! - Updates: checks the public releases feed (signed with the project's updater key); the user clicks
+//!   "Cập nhật", the backend is stopped so its files can be replaced, the installer runs and the app restarts.
 use std::sync::{
     atomic::{AtomicBool, AtomicU32, Ordering},
     Mutex,
@@ -18,6 +20,7 @@ use tauri::{
 };
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_shell::{process::CommandChild, process::CommandEvent, ShellExt};
+use tauri_plugin_updater::UpdaterExt;
 
 const API_BASE: &str = "http://127.0.0.1:8765";
 
@@ -51,6 +54,41 @@ fn autostart_set(app: AppHandle, enabled: bool) -> Result<bool, String> {
     let r = if enabled { al.enable() } else { al.disable() };
     r.map_err(|e| e.to_string())?;
     Ok(al.is_enabled().unwrap_or(false))
+}
+
+#[derive(Serialize)]
+struct UpdateInfo {
+    version: String,
+    current: String,
+    notes: Option<String>,
+    date: Option<String>,
+}
+
+#[tauri::command]
+async fn update_check(app: AppHandle) -> Result<Option<UpdateInfo>, String> {
+    let updater = app.updater().map_err(|e| e.to_string())?;
+    match updater.check().await {
+        Ok(Some(u)) => Ok(Some(UpdateInfo {
+            version: u.version.clone(),
+            current: u.current_version.clone(),
+            notes: u.body.clone(),
+            date: u.date.map(|d| d.to_string()),
+        })),
+        Ok(None) => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+async fn update_install(app: AppHandle) -> Result<(), String> {
+    let updater = app.updater().map_err(|e| e.to_string())?;
+    let update = updater.check().await.map_err(|e| e.to_string())?.ok_or("Không có bản mới")?;
+    let bytes = update.download(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
+    // the installer must be able to replace the backend's files: stop it first
+    let h = app.clone();
+    let _ = tauri::async_runtime::spawn_blocking(move || stop_backend(&h)).await;
+    update.install(bytes).map_err(|e| e.to_string())?;
+    app.restart();
 }
 
 fn random_token() -> String {
@@ -170,13 +208,14 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Backend {
             token: random_token(),
             child: Mutex::new(None),
             quitting: AtomicBool::new(false),
             restarts: AtomicU32::new(0),
         })
-        .invoke_handler(tauri::generate_handler![api_config, autostart_get, autostart_set])
+        .invoke_handler(tauri::generate_handler![api_config, autostart_get, autostart_set, update_check, update_install])
         .setup(move |app| {
             let handle = app.handle().clone();
             spawn_backend(&handle);
